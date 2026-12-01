@@ -58,8 +58,15 @@ test("manual uploads accept only M4A and MP3 files up to 8 MB", () => {
   );
 });
 
-test("student recordings use the shared 120-second maximum", () => {
-  assert.equal(STUDENT_RECORDING_MAX_SECONDS, 120);
+test("student recordings use the shared 300-second maximum", () => {
+  assert.equal(STUDENT_RECORDING_MAX_SECONDS, 300);
+});
+
+test("five-minute browser recordings fit the existing 30 MB upload limit", () => {
+  const conservativeBrowserAudioBitsPerSecond = 512_000;
+  const fiveMinuteRecordingBytes = STUDENT_RECORDING_MAX_SECONDS
+    * conservativeBrowserAudioBitsPerSecond / 8;
+  assert.ok(fiveMinuteRecordingBytes < STUDENT_RECORDING_MAX_BYTES);
 });
 
 test("rejects empty, unsupported, and oversized recordings", () => {
