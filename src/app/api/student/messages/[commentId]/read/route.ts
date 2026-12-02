@@ -25,12 +25,16 @@ export async function POST(_: Request, { params }: RouteProps) {
   const unreadCount = Math.max(0, messageResult.unreadCount - (message.isRead ? 0 : 1));
 
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.from("submission_comment_reads").insert({
-    comment_id: commentId,
-    user_id: auth.profile.id,
-  });
+  const { error } = await supabase
+    .from("submission_comment_reads")
+    .upsert({
+      comment_id: commentId,
+      user_id: auth.profile.id,
+    }, {
+      ignoreDuplicates: true,
+      onConflict: "user_id,comment_id",
+    });
 
-  if (error?.code === "23505") return NextResponse.json({ success: true, unreadCount });
   if (error?.code === "42501") return failure("该消息不存在或无权读取。", 403);
   if (error) return failure("已读状态暂时无法保存。", 500);
   return NextResponse.json({ success: true, unreadCount });

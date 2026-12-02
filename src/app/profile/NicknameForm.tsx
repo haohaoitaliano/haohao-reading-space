@@ -1,18 +1,14 @@
 "use client";
 
 import { Save } from "lucide-react";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState } from "react";
 import { updateNickname, type UpdateNicknameResult } from "./actions";
 
 const initialState: UpdateNicknameResult = { success: false, message: "" };
 
 export function NicknameForm({ initialDisplayName }: { initialDisplayName: string }) {
   const [state, formAction, pending] = useActionState(updateNickname, initialState);
-  const [displayName, setDisplayName] = useState(initialDisplayName);
-
-  useEffect(() => {
-    if (state.success && state.displayName) setDisplayName(state.displayName);
-  }, [state]);
+  const savedDisplayName = state.success && state.displayName ? state.displayName : initialDisplayName;
 
   return (
     <form action={formAction} className="quiet-card" style={{ marginTop: 14 }}>
@@ -20,12 +16,12 @@ export function NicknameForm({ initialDisplayName }: { initialDisplayName: strin
         修改昵称
         <input
           autoComplete="nickname"
+          defaultValue={savedDisplayName}
           id="profile-display-name"
+          key={savedDisplayName}
           maxLength={20}
           name="displayName"
-          onChange={(event) => setDisplayName(event.target.value)}
           required
-          value={displayName}
         />
       </label>
       <p className="field-help">1–20 个字符。保存后，作业圈、评论和教师端会同步显示新昵称。</p>

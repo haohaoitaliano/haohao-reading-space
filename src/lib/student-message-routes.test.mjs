@@ -78,7 +78,7 @@ test("home shows one compact unread reminder without marking messages read", () 
   assert.match(homePageSource, /href="\/messages"/);
   assert.match(homePageSource, /你的作业收到了/);
   assert.match(homePageSource, /你收到了/);
-  assert.match(homePageSource, /快来看看，及时改进，别忘了回复哦！/);
+  assert.match(homePageSource, /来看看老师和同学们给你的新消息吧！/);
   assert.doesNotMatch(homePageSource, /api\/student\/messages/);
   assert.doesNotMatch(homePageSource, /unreadMessages\.map|message-card is-unread/);
 });
@@ -88,7 +88,11 @@ test("read writes are authenticated, active-camp derived, recipient checked, and
   assert.match(readRouteSource, /getStudentMessages\(auth\.profile\.id\)/);
   assert.match(readRouteSource, /messages\.find\(\(item\) => item\.id === commentId\)/);
   assert.match(readRouteSource, /user_id: auth\.profile\.id/);
-  assert.match(readRouteSource, /error\?\.code === "23505"/);
+  assert.match(readRouteSource, /\.upsert\(/);
+  assert.match(readRouteSource, /ignoreDuplicates: true/);
+  assert.match(readRouteSource, /onConflict: "user_id,comment_id"/);
+  assert.doesNotMatch(readRouteSource, /\.insert\(/);
+  assert.doesNotMatch(readRouteSource, /error\?\.code === "23505"/);
   assert.match(readRouteSource, /unreadCount/);
 });
 

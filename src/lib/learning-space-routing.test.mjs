@@ -41,7 +41,7 @@ test("student progress pages share the current-camp data source", async () => {
   assert.match(sharedSource, /getOwnRecordingSubmissionSummaries\(userId, courseResult\.camp\.id\)/);
   assert.match(progressSource, /getStudentCampProgress\(profile\.id\)/);
   assert.match(profileSource, /getStudentCampProgress\(profile\.id\)/);
-  assert.match(progressSource, /href="\/my-work"/);
+  assert.match(profileSource, /href="\/my-work"/);
   assert.doesNotMatch(profileSource, /@\/lib\/mock-data|模拟级别|7 天免费公测|progress\.completed|progress\.submitted/);
 });
 
