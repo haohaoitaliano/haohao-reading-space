@@ -187,6 +187,15 @@ export async function POST(request: NextRequest, { params }: RouteProps) {
     .single<CommentRow>();
   if (error || !data) {
     if (uploadedPaths.length) await context.supabase.storage.from(SUBMISSION_COMMENT_MEDIA_BUCKET).remove(uploadedPaths);
+    console.error("submission comment insert failed", {
+      code: error?.code,
+      constraint: error?.details,
+      hint: error?.hint,
+      hasAudio: Boolean(audioFile),
+      hasImage: Boolean(imageFile),
+      imageSizeBytes: imageFile?.size ?? null,
+      isReply: Boolean(parentCommentId),
+    });
     return failure("评论保存失败，请稍后重试。", 500);
   }
   if (data.audio_transcode_status === "pending") void dispatchSubmissionCommentTranscode(data.id);

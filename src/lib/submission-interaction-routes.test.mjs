@@ -68,4 +68,6 @@ test("comment routes validate content and only delete the authenticated user's c
   assert.match(commentSource, /user_id: context\.auth\.profile\.id/);
   assert.match(deleteCommentSource, /assignment_submission_id\.eq\.\$\{context\.target\.id\},submission_id\.eq\.\$\{context\.target\.id\}/);
   assert.match(deleteCommentSource, /\.eq\("user_id", context\.auth\.profile\.id\)/);
+  assert.match(commentSource, /submission comment insert failed/);
+  assert.match(commentSource, /imageSizeBytes: imageFile\?\.size \?\? null/);
 });
