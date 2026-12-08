@@ -43,9 +43,18 @@ test("creating, loading, and deleting a comment update the visible count immedia
 test("reply actions keep the existing target and reveal the focused comment composer", () => {
   assert.match(interactionsSource, /setReplyTo\(comment\)/);
   assert.match(interactionsSource, /commentInputRef\.current/);
+  assert.match(interactionsSource, /commentComposerRef\.current/);
   assert.match(interactionsSource, /focus\(\{ preventScroll: true \}\)/);
-  assert.match(interactionsSource, /scrollIntoView\(\{ behavior: "smooth", block: "center" \}\)/);
+  assert.match(interactionsSource, /scrollIntoView\(\{ behavior: "smooth", block: "nearest" \}\)/);
   assert.match(interactionsSource, /onClick=\{\(\) => setReplyTo\(null\)\}/);
+});
+
+test("reply composer keeps text, image, and audio on the same parent comment", () => {
+  assert.match(interactionsSource, /formData\.set\("parentCommentId", replyTo\.id\)/);
+  assert.match(interactionsSource, /formData\.set\("audio", audio\.file/);
+  assert.match(interactionsSource, /formData\.set\("image", image/);
+  assert.match(interactionsSource, /可发送文字、图片或录音/);
+  assert.match(interactionsSource, /replyTo \? "发送回复" : "发送评论"/);
 });
 
 test("encouragement routes bind writes to the authenticated user and block self encouragement", () => {

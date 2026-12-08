@@ -111,6 +111,7 @@ export function SubmissionInteractions({
   const [lightboxUrl, setLightboxUrl] = useState("");
   const [message, setMessage] = useState("");
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
+  const commentComposerRef = useRef<HTMLDivElement>(null);
   const focusedCommentHandledRef = useRef(false);
   const focusedCommentLoadStartedRef = useRef(false);
   const characterCount = countCommentCharacters(content);
@@ -168,10 +169,10 @@ export function SubmissionInteractions({
     window.requestAnimationFrame(() => {
       const input = commentInputRef.current;
       if (!input) return;
-      const revealInput = () => commentInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const revealComposer = () => commentComposerRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
       input.focus({ preventScroll: true });
-      revealInput();
-      window.setTimeout(revealInput, 320);
+      revealComposer();
+      window.setTimeout(revealComposer, 320);
     });
   }
 
@@ -270,11 +271,13 @@ export function SubmissionInteractions({
           </article>
         ))}</div> : <p className="notice">还没有评论，可以发送第一条。</p>}
 
-        {replyTo ? <div className="comment-replying"><span>回复 {replyTo.authorName}</span><button aria-label="取消回复" onClick={() => setReplyTo(null)} type="button"><X size={16} /></button></div> : null}
-        <label className="submission-comment-composer"><span className="sr-only">写评论</span><textarea disabled={commentBusy} onChange={(event) => setContent(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) event.preventDefault(); }} placeholder={replyTo ? `回复 ${replyTo.authorName}…` : "写下批改、鼓励或问题……"} ref={commentInputRef} rows={3} value={content} /><span className={characterCount > SUBMISSION_COMMENT_MAX_LENGTH ? "comment-count over-limit" : "comment-count"}>{characterCount} / {SUBMISSION_COMMENT_MAX_LENGTH}</span></label>
-        <SubmissionCommentMediaPicker disabled={commentBusy} key={pickerKey} onAudioChange={setAudio} onImageChange={setImage} />
-        {commentBusy && (audio || image) ? <div className="comment-upload-progress" role="status"><span style={{ width: `${uploadProgress}%` }} /><b>上传 {uploadProgress}%</b></div> : null}
-        <button className="button secondary submission-comment-send" disabled={commentBusy || Boolean(validationError)} onClick={() => void sendComment()} type="button">{commentBusy ? "发送中…" : "发送评论"}</button>
+        <div className="submission-comment-reply-composer" ref={commentComposerRef}>
+          {replyTo ? <div className="comment-replying"><span><b>回复 {replyTo.authorName}</b><small>可发送文字、图片或录音</small></span><button aria-label="取消回复" onClick={() => setReplyTo(null)} type="button"><X size={16} /></button></div> : null}
+          <label className="submission-comment-composer"><span className="sr-only">{replyTo ? `回复 ${replyTo.authorName}` : "写评论"}</span><textarea disabled={commentBusy} onChange={(event) => setContent(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) event.preventDefault(); }} placeholder={replyTo ? `回复 ${replyTo.authorName}…` : "写下批改、鼓励或问题……"} ref={commentInputRef} rows={3} value={content} /><span className={characterCount > SUBMISSION_COMMENT_MAX_LENGTH ? "comment-count over-limit" : "comment-count"}>{characterCount} / {SUBMISSION_COMMENT_MAX_LENGTH}</span></label>
+          <SubmissionCommentMediaPicker disabled={commentBusy} key={pickerKey} onAudioChange={setAudio} onImageChange={setImage} />
+          {commentBusy && (audio || image) ? <div className="comment-upload-progress" role="status"><span style={{ width: `${uploadProgress}%` }} /><b>上传 {uploadProgress}%</b></div> : null}
+          <button className="button secondary submission-comment-send" disabled={commentBusy || Boolean(validationError)} onClick={() => void sendComment()} type="button">{commentBusy ? "发送中…" : replyTo ? "发送回复" : "发送评论"}</button>
+        </div>
       </div> : null}
       {message ? <p className="submission-interaction-message" role="alert">{message}</p> : null}
       {lightboxUrl ? <ImagePreviewDialog images={[{
