@@ -226,15 +226,14 @@ type SubmissionRow = { camp_id: string; user_id: string; course_id: string };
 
 export async function getAdminLearningProgress() {
   const supabase = await createSupabaseServerClient();
+  const camps = await getAdminCampOptions();
   const [
-    camps,
     membersResult,
     coursesResult,
     courseContentsResult,
-    recordingSubmissionsResult,
-    photoSubmissionsResult,
+    recordingSubmissionResults,
+    photoSubmissionResults,
   ] = await Promise.all([
-    getAdminCampOptions(),
     supabase
       .from("camp_members")
       .select("camp_id, user_id, profiles(display_name, identity_label, status)")
@@ -243,12 +242,19 @@ export async function getAdminLearningProgress() {
     supabase
       .from("course_contents")
       .select("course_id, recording_assignment_enabled, photo_assignment_enabled, recording_assignment_required, photo_assignment_required"),
-    supabase.from("student_submissions").select("camp_id, user_id, course_id"),
-    supabase.from("student_photo_submissions").select("camp_id, user_id, course_id"),
+    Promise.all(camps.map((camp) => supabase
+      .from("student_submissions")
+      .select("camp_id, user_id, course_id")
+      .eq("camp_id", camp.id))),
+    Promise.all(camps.map((camp) => supabase
+      .from("student_photo_submissions")
+      .select("camp_id, user_id, course_id")
+      .eq("camp_id", camp.id))),
   ]);
   if (
     membersResult.error || coursesResult.error || courseContentsResult.error
-    || recordingSubmissionsResult.error || photoSubmissionsResult.error
+    || recordingSubmissionResults.some((result) => result.error)
+    || photoSubmissionResults.some((result) => result.error)
   ) {
     return { camps: [] as Array<{ camp: CloudCamp; courses: []; students: [] }>, error: true };
   }
@@ -258,8 +264,12 @@ export async function getAdminLearningProgress() {
   const courseContents = new Map(
     ((courseContentsResult.data ?? []) as CourseContentRow[]).map((row) => [row.course_id, row]),
   );
-  const recordingSubmissions = (recordingSubmissionsResult.data ?? []) as SubmissionRow[];
-  const photoSubmissions = (photoSubmissionsResult.data ?? []) as SubmissionRow[];
+  const recordingSubmissions = recordingSubmissionResults.flatMap((result) => (
+    (result.data ?? []) as SubmissionRow[]
+  ));
+  const photoSubmissions = photoSubmissionResults.flatMap((result) => (
+    (result.data ?? []) as SubmissionRow[]
+  ));
   return {
     error: false,
     camps: camps.map((camp) => {
