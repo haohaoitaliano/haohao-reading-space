@@ -226,7 +226,14 @@ type SubmissionRow = { camp_id: string; user_id: string; course_id: string };
 
 export async function getAdminLearningProgress() {
   const supabase = await createSupabaseServerClient();
-  const [camps, membersResult, coursesResult, courseContentsResult, submissionsResult] = await Promise.all([
+  const [
+    camps,
+    membersResult,
+    coursesResult,
+    courseContentsResult,
+    recordingSubmissionsResult,
+    photoSubmissionsResult,
+  ] = await Promise.all([
     getAdminCampOptions(),
     supabase
       .from("camp_members")
@@ -236,9 +243,13 @@ export async function getAdminLearningProgress() {
     supabase
       .from("course_contents")
       .select("course_id, recording_assignment_enabled, photo_assignment_enabled, recording_assignment_required, photo_assignment_required"),
-    supabase.from("student_assignment_submissions").select("camp_id, user_id, course_id"),
+    supabase.from("student_submissions").select("camp_id, user_id, course_id"),
+    supabase.from("student_photo_submissions").select("camp_id, user_id, course_id"),
   ]);
-  if (membersResult.error || coursesResult.error || courseContentsResult.error || submissionsResult.error) {
+  if (
+    membersResult.error || coursesResult.error || courseContentsResult.error
+    || recordingSubmissionsResult.error || photoSubmissionsResult.error
+  ) {
     return { camps: [] as Array<{ camp: CloudCamp; courses: []; students: [] }>, error: true };
   }
 
@@ -247,7 +258,8 @@ export async function getAdminLearningProgress() {
   const courseContents = new Map(
     ((courseContentsResult.data ?? []) as CourseContentRow[]).map((row) => [row.course_id, row]),
   );
-  const submissions = (submissionsResult.data ?? []) as SubmissionRow[];
+  const recordingSubmissions = (recordingSubmissionsResult.data ?? []) as SubmissionRow[];
+  const photoSubmissions = (photoSubmissionsResult.data ?? []) as SubmissionRow[];
   return {
     error: false,
     camps: camps.map((camp) => {
@@ -275,10 +287,18 @@ export async function getAdminLearningProgress() {
             ),
           };
         }),
-        submissions: submissions.filter((row) => row.camp_id === camp.id).map((row) => ({
-          userId: row.user_id,
-          courseId: row.course_id,
-        })),
+        submissions: [
+          ...recordingSubmissions.filter((row) => row.camp_id === camp.id).map((row) => ({
+            userId: row.user_id,
+            courseId: row.course_id,
+            kind: "recording" as const,
+          })),
+          ...photoSubmissions.filter((row) => row.camp_id === camp.id).map((row) => ({
+            userId: row.user_id,
+            courseId: row.course_id,
+            kind: "photo" as const,
+          })),
+        ],
       });
       return { camp, ...progress };
     }),

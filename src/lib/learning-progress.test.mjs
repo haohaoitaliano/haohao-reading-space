@@ -103,18 +103,46 @@ test("admin progress counts each unlocked published course once per student", ()
       { id: "draft", dayNumber: 5, title: "Quattro", status: "draft", effectiveUnlockAt: "2026-11-01T08:00:00Z", recordingAssignmentRequired: true, photoAssignmentRequired: false },
     ],
     submissions: [
-      { userId: "student-1", courseId: "intro" },
-      { userId: "student-1", courseId: "intro" },
-      { userId: "student-1", courseId: "c1" },
-      { userId: "student-1", courseId: "c1" },
-      { userId: "student-1", courseId: "future" },
-      { userId: "student-1", courseId: "no-work" },
-      { userId: "student-1", courseId: "legacy" },
-      { userId: "student-2", courseId: "c2" },
+      { userId: "student-1", courseId: "intro", kind: "recording" },
+      { userId: "student-1", courseId: "intro", kind: "photo" },
+      { userId: "student-1", courseId: "c1", kind: "recording" },
+      { userId: "student-1", courseId: "c1", kind: "recording" },
+      { userId: "student-1", courseId: "future", kind: "recording" },
+      { userId: "student-1", courseId: "no-work", kind: "recording" },
+      { userId: "student-1", courseId: "legacy", kind: "photo" },
+      { userId: "student-2", courseId: "c2", kind: "photo" },
     ],
   });
 
   assert.deepEqual(result.courses.map((course) => course.id), ["intro", "c1", "c2", "legacy"]);
   assert.deepEqual(result.students[0].submittedCourseIds, ["intro", "c1", "legacy"]);
   assert.deepEqual(result.students[1].submittedCourseIds, ["c2"]);
+});
+
+test("admin progress requires both saved recording and photo media", () => {
+  const result = buildAdminLearningProgress({
+    now: new Date("2026-12-10T12:00:00Z"),
+    members: [
+      { userId: "complete", displayName: "完整提交" },
+      { userId: "recording-only", displayName: "只有录音" },
+      { userId: "photo-only", displayName: "只有照片" },
+    ],
+    courses: [{
+      id: "combined",
+      dayNumber: 23,
+      title: "录音和照片",
+      status: "published",
+      effectiveUnlockAt: "2026-12-09T05:00:00Z",
+      recordingAssignmentRequired: true,
+      photoAssignmentRequired: true,
+    }],
+    submissions: [
+      { userId: "complete", courseId: "combined", kind: "recording" },
+      { userId: "complete", courseId: "combined", kind: "photo" },
+      { userId: "recording-only", courseId: "combined", kind: "recording" },
+      { userId: "photo-only", courseId: "combined", kind: "photo" },
+    ],
+  });
+
+  assert.deepEqual(result.students.map((student) => student.submittedCourseIds), [["combined"], [], []]);
 });

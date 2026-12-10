@@ -13,7 +13,7 @@ export type ProgressMember = { userId: string; displayName: string };
 export type ProgressSubmission = { userId: string; courseId: string; kind: "recording" | "photo" };
 
 export type AdminProgressCourse = ProgressCourse;
-export type AdminProgressSubmission = { userId: string; courseId: string };
+export type AdminProgressSubmission = ProgressSubmission;
 
 export type StudentCampStats = {
   openedTasks: number;
@@ -166,20 +166,35 @@ export function buildAdminLearningProgress(input: {
     })
     .sort((left, right) => left.dayNumber - right.dayNumber);
   const courseIds = new Set(courses.map((course) => course.id));
-  const submissionsByUser = new Map<string, Set<string>>();
+  const recordingsByUser = new Map<string, Set<string>>();
+  const photosByUser = new Map<string, Set<string>>();
+  const anySubmissionByUser = new Map<string, Set<string>>();
 
   for (const submission of input.submissions) {
     if (!courseIds.has(submission.courseId)) continue;
-    const submittedCourseIds = submissionsByUser.get(submission.userId) ?? new Set<string>();
-    submittedCourseIds.add(submission.courseId);
-    submissionsByUser.set(submission.userId, submittedCourseIds);
+    const target = submission.kind === "recording" ? recordingsByUser : photosByUser;
+    const submittedKinds = target.get(submission.userId) ?? new Set<string>();
+    submittedKinds.add(submission.courseId);
+    target.set(submission.userId, submittedKinds);
+    const anySubmission = anySubmissionByUser.get(submission.userId) ?? new Set<string>();
+    anySubmission.add(submission.courseId);
+    anySubmissionByUser.set(submission.userId, anySubmission);
   }
 
   return {
     courses,
-    students: input.members.map((member) => ({
-      ...member,
-      submittedCourseIds: [...(submissionsByUser.get(member.userId) ?? [])],
-    })),
+    students: input.members.map((member) => {
+      const recordings = recordingsByUser.get(member.userId) ?? new Set<string>();
+      const photos = photosByUser.get(member.userId) ?? new Set<string>();
+      const anySubmission = anySubmissionByUser.get(member.userId) ?? new Set<string>();
+      return {
+        ...member,
+        submittedCourseIds: courses.filter((course) => (
+          course.recordingAssignmentRequired || course.photoAssignmentRequired
+            ? isCourseAssignmentComplete(course, recordings.has(course.id), photos.has(course.id))
+            : course.legacyAssignmentEnabled && anySubmission.has(course.id)
+        )).map((course) => course.id),
+      };
+    }),
   };
 }
