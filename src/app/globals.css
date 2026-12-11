@@ -632,6 +632,51 @@ a[aria-disabled="true"] {
   text-underline-offset: 2px;
 }
 
+.meeting-sections > section > h2 {
+  margin-bottom: 0;
+}
+
+.meeting-group {
+  padding: 0;
+  overflow: hidden;
+}
+
+.meeting-group summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.meeting-group summary::-webkit-details-marker {
+  display: none;
+}
+
+.meeting-group summary svg {
+  flex: 0 0 auto;
+  transition: transform 160ms ease;
+}
+
+.meeting-group[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.meeting-group-list {
+  padding: 0 12px 12px;
+}
+
+.meeting-group-list .quiet-card {
+  background: var(--cream);
+}
+
+.meeting-replay-empty {
+  margin-bottom: 0;
+}
+
 .camp-description {
   margin-bottom: 0;
   overflow-wrap: anywhere;

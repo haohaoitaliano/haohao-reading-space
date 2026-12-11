@@ -3,14 +3,27 @@ export type MeetingDescriptionPart = {
   value: string;
 };
 
+export const MEETING_DURATION_MS = 2 * 60 * 60 * 1000;
+
 export type MeetingStatus = "upcoming" | "ended";
+export type StudentMeetingStatus = MeetingStatus | "live";
 
 export function getMeetingStatus(scheduledAt: string, now: number): MeetingStatus {
   return now < new Date(scheduledAt).getTime() ? "upcoming" : "ended";
 }
 
-export function getMeetingStatusLabel(status: MeetingStatus): "未开始" | "已结束" {
-  return status === "upcoming" ? "未开始" : "已结束";
+export function getStudentMeetingStatus(scheduledAt: string, now: number): StudentMeetingStatus {
+  if (getMeetingStatus(scheduledAt, now) === "upcoming") return "upcoming";
+  return now < new Date(scheduledAt).getTime() + MEETING_DURATION_MS ? "live" : "ended";
+}
+
+export function getMeetingStatusLabel(status: StudentMeetingStatus): "未开始" | "正在进行" | "已结束" {
+  if (status === "upcoming") return "未开始";
+  return status === "live" ? "正在进行" : "已结束";
+}
+
+export function getMeetingReplayUrl(description: string): string | null {
+  return splitMeetingDescription(description).find((part) => part.type === "link")?.value ?? null;
 }
 
 export function getMeetingConnectionError(meetingUrl: string, meetingNumber: string): string | null {

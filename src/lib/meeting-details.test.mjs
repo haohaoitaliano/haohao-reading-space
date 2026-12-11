@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getMeetingConnectionError, getMeetingStatus, getMeetingStatusLabel, splitMeetingDescription } from "./meeting-details.ts";
+import { getMeetingConnectionError, getMeetingReplayUrl, getMeetingStatus, getMeetingStatusLabel, getStudentMeetingStatus, splitMeetingDescription } from "./meeting-details.ts";
 
 test("meeting connection accepts a number, a valid HTTP link, or both", () => {
   assert.equal(getMeetingConnectionError("", "884 210 778"), null);
@@ -26,10 +26,19 @@ test("meeting descriptions preserve text and expose only complete HTTP links", (
   ]);
 });
 
-test("meeting status has only upcoming and ended states", () => {
+test("meeting status includes a two-hour live window", () => {
   const start = "2026-11-11T14:00:00.000Z";
-  assert.equal(getMeetingStatus(start, Date.parse("2026-11-11T13:59:59.999Z")), "upcoming");
+  assert.equal(getStudentMeetingStatus(start, Date.parse("2026-11-11T13:59:59.999Z")), "upcoming");
+  assert.equal(getStudentMeetingStatus(start, Date.parse(start)), "live");
+  assert.equal(getStudentMeetingStatus(start, Date.parse("2026-11-11T15:59:59.999Z")), "live");
+  assert.equal(getStudentMeetingStatus(start, Date.parse("2026-11-11T16:00:00.000Z")), "ended");
   assert.equal(getMeetingStatus(start, Date.parse(start)), "ended");
   assert.equal(getMeetingStatusLabel("upcoming"), "未开始");
+  assert.equal(getMeetingStatusLabel("live"), "正在进行");
   assert.equal(getMeetingStatusLabel("ended"), "已结束");
+});
+
+test("meeting replay uses the existing first description link", () => {
+  assert.equal(getMeetingReplayUrl("回放：https://example.com/replay。"), "https://example.com/replay");
+  assert.equal(getMeetingReplayUrl("暂未上传"), null);
 });
