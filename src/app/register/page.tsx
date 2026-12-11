@@ -90,7 +90,7 @@ export default function RegisterPage() {
             <input aria-describedby="register-email-help" autoComplete="email" onChange={(event) => setEmail(event.target.value)} placeholder="请输入你的邮箱" type="email" value={email} />
           </label>
           <p className="field-help" id="register-email-help">
-            请填写您已经拥有、能够正常接收邮件的电子邮箱。请勿自行编写邮箱地址，否则将无法通过邮件找回密码。
+            请填写您已经拥有、能够正常接收邮件的电子邮箱。
           </p>
           <div className="field">
             <label htmlFor="register-password">密码</label>
@@ -118,7 +118,7 @@ export default function RegisterPage() {
             </div>
           </div>
           <p className="field-help" id="register-password-help">
-            密码至少需要 6 个字符。数字、字母（大写或小写）和特殊符号均可选。
+            密码至少需要6位，可以使用数字、字母或符号。
           </p>
           <div className="field">
             <label htmlFor="register-password-confirmation">确认密码</label>
