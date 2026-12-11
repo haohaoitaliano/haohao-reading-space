@@ -287,6 +287,16 @@ p {
   font-size: 13px;
 }
 
+.register-password-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.register-password-row .button {
+  cursor: pointer;
+}
+
 .forgot-password-row {
   display: flex;
   justify-content: flex-end;

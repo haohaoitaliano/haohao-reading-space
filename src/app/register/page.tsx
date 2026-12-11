@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { UserPlus } from "lucide-react";
+import { Eye, EyeOff, UserPlus } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { BrandMark } from "@/components/BrandMark";
 import {
@@ -19,6 +19,8 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showPasswordConfirmation, setShowPasswordConfirmation] = useState(false);
   const [invitationCode, setInvitationCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
@@ -85,14 +87,63 @@ export default function RegisterPage() {
             <input autoComplete="nickname" onChange={(event) => setDisplayName(event.target.value)} placeholder="请输入你的昵称" value={displayName} />
           </label>
           <label className="field">邮箱
-            <input autoComplete="email" onChange={(event) => setEmail(event.target.value)} placeholder="请输入你的邮箱" type="email" value={email} />
+            <input aria-describedby="register-email-help" autoComplete="email" onChange={(event) => setEmail(event.target.value)} placeholder="请输入你的邮箱" type="email" value={email} />
           </label>
-          <label className="field">密码
-            <input autoComplete="new-password" onChange={(event) => setPassword(event.target.value)} placeholder="至少 6 个字符" type="password" value={password} />
-          </label>
-          <label className="field">确认密码
-            <input autoComplete="new-password" onChange={(event) => setPasswordConfirmation(event.target.value)} placeholder="请再次输入密码" type="password" value={passwordConfirmation} />
-          </label>
+          <p className="field-help" id="register-email-help">
+            请填写您已经拥有、能够正常接收邮件的电子邮箱。请勿自行编写邮箱地址，否则将无法通过邮件找回密码。
+          </p>
+          <div className="field">
+            <label htmlFor="register-password">密码</label>
+            <div className="register-password-row">
+              <input
+                aria-describedby="register-password-help"
+                autoCapitalize="none"
+                autoComplete="new-password"
+                id="register-password"
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="请输入密码"
+                spellCheck={false}
+                type={showPassword ? "text" : "password"}
+                value={password}
+              />
+              <button
+                aria-controls="register-password"
+                aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                className="button ghost"
+                onClick={() => setShowPassword((visible) => !visible)}
+                type="button"
+              >
+                {showPassword ? <EyeOff aria-hidden="true" size={18} /> : <Eye aria-hidden="true" size={18} />}
+              </button>
+            </div>
+          </div>
+          <p className="field-help" id="register-password-help">
+            密码至少需要 6 个字符。数字、字母（大写或小写）和特殊符号均可选。
+          </p>
+          <div className="field">
+            <label htmlFor="register-password-confirmation">确认密码</label>
+            <div className="register-password-row">
+              <input
+                autoCapitalize="none"
+                autoComplete="new-password"
+                id="register-password-confirmation"
+                onChange={(event) => setPasswordConfirmation(event.target.value)}
+                placeholder="请再次输入密码"
+                spellCheck={false}
+                type={showPasswordConfirmation ? "text" : "password"}
+                value={passwordConfirmation}
+              />
+              <button
+                aria-controls="register-password-confirmation"
+                aria-label={showPasswordConfirmation ? "隐藏确认密码" : "显示确认密码"}
+                className="button ghost"
+                onClick={() => setShowPasswordConfirmation((visible) => !visible)}
+                type="button"
+              >
+                {showPasswordConfirmation ? <EyeOff aria-hidden="true" size={18} /> : <Eye aria-hidden="true" size={18} />}
+              </button>
+            </div>
+          </div>
           <label className="field">训练营邀请码
             <input
               autoCapitalize="characters"
