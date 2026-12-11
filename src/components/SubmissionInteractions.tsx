@@ -257,6 +257,7 @@ export function SubmissionInteractions({
       </div>
 
       {commentsOpen ? <div className="submission-comments">
+        {focusCommentId && !commentsLoaded ? <p className="notice" role="status">正在定位评论…</p> : null}
         {comments.length ? <div className="submission-comment-list">{comments.map((comment) => (
           <article className={`submission-comment ${comment.parentCommentId ? "is-reply" : ""}${comment.id === focusCommentId ? " is-focused" : ""}`} id={`comment-${comment.id}`} key={comment.id} tabIndex={comment.id === focusCommentId ? -1 : undefined}>
             <header><strong>{comment.authorName}</strong>{comment.identityLabel && comment.identityLabel !== "student" ? <span className="pill olive">{IDENTITY_LABEL_TEXT[comment.identityLabel]}</span> : null}<time dateTime={comment.createdAt}>{formatCommentTime(comment.createdAt)}</time></header>

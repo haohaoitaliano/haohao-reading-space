@@ -3,7 +3,7 @@ import { AppFrame } from "@/components/AppFrame";
 import { CircleFeed } from "@/components/CircleFeed";
 import { Header } from "@/components/Header";
 import { requireAuthenticatedUser } from "@/lib/auth";
-import { getCampCirclePage } from "@/lib/circle-page-data";
+import { getCampCircleCard, getCampCirclePage } from "@/lib/circle-page-data";
 import { getActiveCampForUser } from "@/lib/cloud-course-data";
 import { getCampCompletedAssignmentCount } from "@/lib/cloud-submission-data";
 
@@ -17,15 +17,23 @@ export default async function CirclePage({ searchParams }: CirclePageProps) {
   const focusedSubmissionId = typeof params.submission === "string" ? params.submission : "";
   const focusedCommentId = typeof params.comment === "string" ? params.comment : "";
   const campResult = await getActiveCampForUser(profile.id);
-  const [pageResult, countResult] = campResult.state === "ok"
+  const [pageResult, countResult, focusedCardResult] = campResult.state === "ok"
     ? await Promise.all([
       getCampCirclePage(campResult.camp.id, profile.id),
       getCampCompletedAssignmentCount(campResult.camp.id),
+      focusedSubmissionId
+        ? getCampCircleCard(campResult.camp.id, profile.id, focusedSubmissionId)
+        : Promise.resolve({ card: null, error: false }),
     ])
     : [
       { cards: [], nextCursor: null, error: campResult.state === "database_error" },
       { count: 0, error: campResult.state === "database_error" },
+      { card: null, error: campResult.state === "database_error" },
     ];
+  const initialCards = focusedCardResult.card
+    && !pageResult.cards.some((card) => card.submission.id === focusedCardResult.card?.submission.id)
+    ? [focusedCardResult.card, ...pageResult.cards]
+    : pageResult.cards;
 
   return (
     <AppFrame active="circle">
@@ -44,8 +52,8 @@ export default async function CirclePage({ searchParams }: CirclePageProps) {
             campId={campResult.camp.id}
             focusedSubmissionId={focusedSubmissionId}
             focusCommentId={focusedCommentId}
-            initialCards={pageResult.cards}
-            initialError={pageResult.error}
+            initialCards={initialCards}
+            initialError={pageResult.error || focusedCardResult.error}
             initialNextCursor={pageResult.nextCursor}
           />
         ) : (

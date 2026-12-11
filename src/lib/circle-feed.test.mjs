@@ -39,10 +39,15 @@ test("circle queries a bounded server page and keeps interaction batching", asyn
   assert.match(pageData, /\.is\("assignment_submission_id", null\)/);
   assert.match(pageData, /getCampCircleSubmissions\(campId, currentUserId, pageIds\)/);
   assert.match(pageData, /getCampUnifiedAssignments\(campId, currentUserId, pageIds\)/);
+  assert.match(pageData, /getCampCircleCard/);
+  assert.match(pageData, /getCampCircleSubmissions\(campId, currentUserId, \[submissionId\]\)/);
+  assert.match(pageData, /getCampUnifiedAssignments\(campId, currentUserId, \[submissionId\]\)/);
   assert.match(cloudData, /INTERACTION_QUERY_BATCH_SIZE = 50/);
   assert.match(photoData, /COMMENT_QUERY_BATCH_SIZE = 50/);
   assert.match(route, /getActiveCampForUser\(auth\.profile\.id\)/);
   assert.match(feed, /new IntersectionObserver/);
   assert.match(feed, /appendUniqueCards/);
   assert.match(feed, /sessionStorage/);
+  assert.match(feed, /!focusedSubmissionId && saved/);
+  assert.doesNotMatch(feed, /focusedSubmissionId && !restoredCards\.some/);
 });

@@ -65,9 +65,11 @@ test("message pages retain the student's parent comments when building replies",
 
 test("a message is marked read only after its comment loads and is focused", () => {
   assert.match(circlePageSource, /focusedCommentId/);
+  assert.match(circlePageSource, /getCampCircleCard/);
   assert.match(interactionsSource, /comments\.some\(\(comment\) => comment\.id === focusCommentId\)/);
   assert.match(interactionsSource, /document\.getElementById\(`comment-\$\{focusCommentId\}`\)/);
   assert.match(interactionsSource, /scrollIntoView/);
+  assert.match(interactionsSource, /正在定位评论…/);
   assert.match(interactionsSource, /\/api\/student\/messages\/\$\{encodeURIComponent\(focusCommentId\)\}\/read/);
 });
 

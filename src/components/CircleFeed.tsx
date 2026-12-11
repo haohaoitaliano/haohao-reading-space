@@ -86,7 +86,7 @@ export function CircleFeed({
       let savedScrollY = 0;
       try {
         const saved = JSON.parse(sessionStorage.getItem(storageKey) || "null") as SavedCirclePosition | null;
-        if (saved && Date.now() - saved.savedAt < RESTORE_MAX_AGE_MS) {
+        if (!focusedSubmissionId && saved && Date.now() - saved.savedAt < RESTORE_MAX_AGE_MS) {
           targetCount = Math.max(targetCount, saved.loadedCount);
           savedScrollY = saved.scrollY;
         }
@@ -99,8 +99,7 @@ export function CircleFeed({
       while (
         !stopped
         && cursor
-        && (restoredCards.length < targetCount
-          || Boolean(focusedSubmissionId && !restoredCards.some((card) => card.submission.id === focusedSubmissionId)))
+        && restoredCards.length < targetCount
       ) {
         const result = await requestPage(cursor).catch((caught) => {
           setError(caught instanceof Error ? caught.message : "作业圈暂时无法读取，请稍后重试。");

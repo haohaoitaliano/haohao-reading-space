@@ -147,3 +147,61 @@ export async function getCampCirclePage(
     error: false,
   };
 }
+
+export async function getCampCircleCard(
+  campId: string,
+  currentUserId: string,
+  submissionId: string,
+) {
+  if (!CURSOR_ID_PATTERN.test(submissionId)) {
+    return { card: null as CircleCard | null, error: false };
+  }
+
+  const [recordingResult, assignmentResult] = await Promise.all([
+    getCampCircleSubmissions(campId, currentUserId, [submissionId]),
+    getCampUnifiedAssignments(campId, currentUserId, [submissionId]),
+  ]);
+  if (recordingResult.error || assignmentResult.error) {
+    return { card: null as CircleCard | null, error: true };
+  }
+
+  const recording = recordingResult.submissions[0];
+  const assignment = assignmentResult.assignments[0];
+  if (recording) {
+    return {
+      card: {
+        submission: assignment
+          ? { ...recording, version: assignment.version, createdAt: assignment.createdAt }
+          : recording,
+        ...(assignment ? { assignment } : {}),
+      },
+      error: false,
+    };
+  }
+  if (!assignment) return { card: null as CircleCard | null, error: false };
+  return {
+    card: {
+      assignment,
+      submission: {
+        id: assignment.assignmentId,
+        courseId: assignment.courseId,
+        dayNumber: assignment.dayNumber,
+        courseTitle: assignment.courseTitle,
+        studentName: assignment.studentName,
+        identityLabel: assignment.identityLabel,
+        durationSeconds: 0,
+        targetDurationSeconds: null,
+        visibility: assignment.visibility,
+        version: assignment.version,
+        createdAt: assignment.createdAt,
+        audioUrl: "",
+        isOwn: assignment.isOwn,
+        encouragementCount: 0,
+        hasEncouraged: false,
+        commentCount: assignment.commentCount,
+        comments: [],
+      },
+    },
+    error: false,
+  };
+}
