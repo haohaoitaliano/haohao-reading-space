@@ -287,6 +287,32 @@ p {
   font-size: 13px;
 }
 
+.forgot-password-row {
+  display: flex;
+  justify-content: flex-end;
+  margin: -4px 0 14px;
+}
+
+.auth-text-button {
+  min-height: 44px;
+  padding: 8px 0;
+  color: var(--accent-deep);
+  background: transparent;
+  border: 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.student-register-link {
+  margin-top: 18px;
+  text-align: center;
+}
+
+.student-register-link a {
+  color: #000;
+  font-weight: 700;
+}
+
 .success-note {
   margin: 0 0 12px;
   padding: 10px 12px;

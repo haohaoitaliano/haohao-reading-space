@@ -14,6 +14,10 @@ test("builds the localhost callback URL and preserves a safe next path", () => {
     buildMagicLinkRedirect("http://localhost:3001", "/circle?day=4"),
     "http://localhost:3001/auth/callback?next=%2Fcircle%3Fday%3D4",
   );
+  assert.equal(
+    buildMagicLinkRedirect("https://reading.example.com", "/reset-password"),
+    "https://reading.example.com/auth/callback?next=%2Freset-password",
+  );
 });
 
 test("rejects external, malformed, and authentication-loop next paths", () => {
