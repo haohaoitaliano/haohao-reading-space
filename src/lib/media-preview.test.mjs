@@ -24,6 +24,10 @@ test("photo preview supports touch gestures, navigation, closing, and original d
   const component = await readFile(componentUrl, "utf8");
   assert.match(component, /onPointerDown={handlePointerDown}/);
   assert.match(component, /onPointerMove={handlePointerMove}/);
+  assert.match(component, /try \{\s*event\.currentTarget\.setPointerCapture\(event\.pointerId\)/);
+  assert.match(component, /const previousMidpoint = pinchRef\.current\.midpoint/);
+  assert.doesNotMatch(component, /pinchRef\.current!\.midpoint/);
+  assert.match(component, /onLostPointerCapture={handlePointerEnd}/);
   assert.match(component, /上一张照片/);
   assert.match(component, /下一张照片/);
   assert.match(component, /关闭照片预览/);

@@ -71,6 +71,8 @@ export function ImagePreviewDialog({
   const [scale, setScale] = useState(1);
   const [translation, setTranslation] = useState({ x: 0, y: 0 });
   const [imageState, setImageState] = useState<"loading" | "ready" | "error">("loading");
+  const scaleRef = useRef(1);
+  const translationRef = useRef({ x: 0, y: 0 });
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const pinchRef = useRef<{ distance: number; scale: number; midpoint: { x: number; y: number } } | null>(null);
   const dragRef = useRef<{ x: number; y: number } | null>(null);
@@ -78,7 +80,9 @@ export function ImagePreviewDialog({
 
   function resetView(nextIndex = index) {
     setIndex(nextIndex);
+    scaleRef.current = 1;
     setScale(1);
+    translationRef.current = { x: 0, y: 0 };
     setTranslation({ x: 0, y: 0 });
     setImageState("loading");
     pointersRef.current.clear();
@@ -112,12 +116,19 @@ export function ImagePreviewDialog({
   }
 
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    event.currentTarget.setPointerCapture(event.pointerId);
+    event.preventDefault();
     pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    // Safari can reject pointer capture during a multi-touch gesture. The gesture
+    // still works without capture because the stage fills the preview viewport.
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Keep tracking the pointer instead of crashing the whole page.
+    }
     const points = [...pointersRef.current.values()];
     if (points.length === 2) {
       const midpoint = pointerMidpoint(points);
-      pinchRef.current = { distance: pointerDistance(points), scale, midpoint };
+      pinchRef.current = { distance: pointerDistance(points), scale: scaleRef.current, midpoint };
       dragRef.current = null;
     } else if (points.length === 1) {
       dragRef.current = points[0];
@@ -126,27 +137,32 @@ export function ImagePreviewDialog({
 
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     if (!pointersRef.current.has(event.pointerId)) return;
+    event.preventDefault();
     pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     const points = [...pointersRef.current.values()];
     if (points.length === 2 && pinchRef.current) {
       const midpoint = pointerMidpoint(points);
+      const previousMidpoint = pinchRef.current.midpoint;
       const nextScale = clamp(
         pinchRef.current.scale * (pointerDistance(points) / Math.max(1, pinchRef.current.distance)),
         1,
         5,
       );
+      scaleRef.current = nextScale;
       setScale(nextScale);
-      setTranslation((current) => ({
-        x: current.x + midpoint.x - pinchRef.current!.midpoint.x,
-        y: current.y + midpoint.y - pinchRef.current!.midpoint.y,
-      }));
+      translationRef.current = {
+        x: translationRef.current.x + midpoint.x - previousMidpoint.x,
+        y: translationRef.current.y + midpoint.y - previousMidpoint.y,
+      };
+      setTranslation(translationRef.current);
       pinchRef.current.midpoint = midpoint;
-    } else if (points.length === 1 && dragRef.current && scale > 1) {
+    } else if (points.length === 1 && dragRef.current && scaleRef.current > 1) {
       const point = points[0];
-      setTranslation((current) => ({
-        x: current.x + point.x - dragRef.current!.x,
-        y: current.y + point.y - dragRef.current!.y,
-      }));
+      translationRef.current = {
+        x: translationRef.current.x + point.x - dragRef.current.x,
+        y: translationRef.current.y + point.y - dragRef.current.y,
+      };
+      setTranslation(translationRef.current);
       dragRef.current = point;
     }
   }
@@ -156,13 +172,20 @@ export function ImagePreviewDialog({
     pinchRef.current = null;
     const remaining = [...pointersRef.current.values()];
     dragRef.current = remaining[0] ?? null;
-    if (scale <= 1) setTranslation({ x: 0, y: 0 });
+    if (scaleRef.current <= 1) {
+      translationRef.current = { x: 0, y: 0 };
+      setTranslation(translationRef.current);
+    }
   }
 
   function updateScale(nextScale: number) {
     const value = clamp(nextScale, 1, 5);
+    scaleRef.current = value;
     setScale(value);
-    if (value === 1) setTranslation({ x: 0, y: 0 });
+    if (value === 1) {
+      translationRef.current = { x: 0, y: 0 };
+      setTranslation(translationRef.current);
+    }
   }
 
   return (
@@ -190,6 +213,7 @@ export function ImagePreviewDialog({
 
       <div
         className="image-preview-stage"
+        onLostPointerCapture={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
