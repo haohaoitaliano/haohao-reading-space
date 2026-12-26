@@ -33,17 +33,24 @@ export default function LoginPage() {
     setError("");
 
     try {
-      const supabase = createSupabaseBrowserClient();
-      const { error: signInError } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
-        password,
+      const response = await fetch("/auth/password", {
+        method: "POST",
+        credentials: "same-origin",
+        redirect: "error",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
       });
-      if (signInError) throw signInError;
+      if (response.status !== 204) {
+        setError(response.status === 401 ? "邮箱或密码不正确，请重新输入。"
+          : response.status === 429 ? "登录过于频繁，请稍后再试。" : "登录服务暂时不可用，请稍后再试。");
+        setSubmitting(false);
+        return;
+      }
 
-      // Let the proxy verify the persisted session and read the role on the server.
+      // The same-origin response sets the session cookies before this navigation.
       window.location.replace(buildLoginSessionCheck(window.location.search));
     } catch {
-      setError("邮箱或密码不正确，请重新输入。");
+      setError("登录请求未完成，请检查网络后重试。");
       setSubmitting(false);
     }
   }

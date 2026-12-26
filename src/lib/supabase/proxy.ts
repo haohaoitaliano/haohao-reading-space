@@ -23,6 +23,10 @@ export async function updateSupabaseSession(request: NextRequest) {
   let response = NextResponse.next({ request });
   const pathname = request.nextUrl.pathname;
 
+  // Only the password handler may write cookies on this request. Refreshing
+  // a previous session here could overwrite the newly issued Set-Cookie headers.
+  if (pathname === "/auth/password") return response;
+
   if (!isSupabaseConfigured()) {
     if (!publicPaths.has(pathname)) {
       const url = copyUrl(request, "/login");
@@ -53,11 +57,18 @@ export async function updateSupabaseSession(request: NextRequest) {
     },
   });
 
+  const loginCookieCount = checkingLogin
+    ? request.cookies.getAll().filter(({ name }) => /^sb-.+-auth-token(\.\d+)?$/.test(name)).length
+    : 0;
   const { data, error } = await supabase.auth.getClaims();
   const userId = typeof data?.claims?.sub === "string" ? data.claims.sub : null;
 
   if (error || !userId) {
     if (checkingLogin) {
+      console.warn("[auth/login] session check failed", {
+        cookieCount: loginCookieCount,
+        reason: error?.name ?? "missing_claims",
+      });
       const url = copyUrl(request, "/auth/error");
       url.searchParams.set("reason", "missing_user");
       return redirectWithCookies(url);

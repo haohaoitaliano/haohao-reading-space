@@ -10,11 +10,12 @@ const hooks = registerHooks({
   resolve(name, context, resolve) {
     if (name === "next/server") name += ".js";
     if (name === "./config") name += ".ts";
-    if (name.startsWith("@/lib/")) name = "../" + name.slice(6) + ".ts";
+    if (name.startsWith("@/lib/")) name = new URL("../" + name.slice(6) + ".ts", import.meta.url).href;
     return resolve(name, context);
   },
 });
 const { updateSupabaseSession } = await import("./proxy.ts");
+const { POST } = await import("../../app/auth/password/route.ts");
 hooks.deregister();
 
 test("Safari 16 API subset: password login, persisted cookies and verified profile redirects", async (t) => {
@@ -28,21 +29,40 @@ test("Safari 16 API subset: password login, persisted cookies and verified profi
     user, expires_in: 3600, expires_at: exp, refresh_token: "test-refresh", token_type: "bearer",
     access_token: [encode({ alg: "HS256" }), encode({ sub: user.id, exp }), "dGVzdA"].join("."),
   };
+  let rejectPassword = false;
   t.mock.method(globalThis, "fetch", async (input) => {
     const url = new URL(input);
-    if (url.pathname === "/auth/v1/token") return Response.json(session);
+    if (url.pathname === "/auth/v1/token") {
+      if (rejectPassword) return Response.json({ message: "Invalid credentials" }, { status: 400 });
+      return Response.json(session);
+    }
     if (url.pathname === "/auth/v1/user") return Response.json(user);
     assert.equal(url.pathname, "/rest/v1/profiles");
     assert.equal(url.searchParams.get("id"), "eq.reader");
     return Response.json(profile ? [profile] : []);
   });
 
-  const jar = new Map();
+  const origin = "https://reading.example.org";
+  const credentials = { email: "reader@example.org", password: "example" };
+  const submit = (source = origin) => POST(new NextRequest(origin + "/auth/password", {
+    method: "POST",
+    headers: { origin: source, "content-type": "application/json" },
+    body: JSON.stringify(credentials),
+  }));
+  assert.equal((await submit("https://other.example.org")).status, 403);
+  rejectPassword = true;
+  const rejected = await submit();
+  assert.equal(rejected.status, 401);
+  assert.equal(rejected.headers.has("set-cookie"), false);
+  rejectPassword = false;
+
+  // Reproduce a browser silently discarding script writes. The SDK can report
+  // a session even when the next request will have no cookies.
   const client = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL, "test-key", {
     isSingleton: false,
     cookies: {
-      getAll: () => Array.from(jar, ([name, value]) => ({ name, value })),
-      setAll: (cookies) => cookies.forEach(({ name, value }) => jar.set(name, value)),
+      getAll: () => [],
+      setAll: () => {},
     },
   });
   const restore = [];
@@ -55,15 +75,28 @@ test("Safari 16 API subset: password login, persisted cookies and verified profi
   }
   let check;
   try {
-    const { error } = await client.auth.signInWithPassword({ email: "reader@example.org", password: "example" });
+    const { data, error } = await client.auth.signInWithPassword(credentials);
     assert.ifError(error);
+    assert.ok(data.session);
+    assert.equal((await client.auth.getSession()).data.session, null);
     check = buildLoginSessionCheck("?next=%2Fteacher%2Fcourses&role=admin");
   } finally {
     restore.forEach((fn) => fn());
   }
 
-  const cookie = Array.from(jar, ([name, value]) => name + "=" + value).join("; ");
-  const origin = "https://reading.example.org";
+  const login = await submit();
+  assert.equal(login.status, 204);
+  assert.equal(await login.text(), "");
+  assert.match(login.headers.get("cache-control"), /no-store/);
+  const readCookies = (response) => response.headers.getSetCookie().map((line) => {
+    assert.match(line, /; Secure/i);
+    assert.match(line, /; SameSite=Lax/i);
+    assert.match(line, /; Path=\//);
+    assert.doesNotMatch(line, /; Domain=/i);
+    return line.split(";")[0];
+  });
+  const cookie = readCookies(login).join("; ");
+  assert.match(cookie, /^sb-login-test-auth-token=/);
   const run = (path, value = cookie) => updateSupabaseSession(new NextRequest(origin + path, { headers: { cookie: value } }));
   const expectPath = async (path, target, value) => {
     const response = await run(path, value);
@@ -72,6 +105,11 @@ test("Safari 16 API subset: password login, persisted cookies and verified profi
   };
   await expectPath(check, "/auth/error?reason=missing_user", "");
   await expectPath(check, "/spaces");
+  user.user_metadata.padding = "x".repeat(3500);
+  const chunks = readCookies(await submit());
+  assert.ok(chunks.length > 1);
+  await expectPath(check, "/spaces", chunks.join("; "));
+  delete user.user_metadata.padding;
   await expectPath("/teacher", "/spaces");
   await expectPath("/forbidden", "/spaces");
   await expectPath(buildLoginSessionCheck("?next=/home/../teacher"), "/spaces");
