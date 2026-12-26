@@ -54,6 +54,9 @@ export function getAuthenticatedRouteRedirect(
     return pathname === "/forbidden" ? null : "/forbidden";
   }
   if (pathname === "/" || pathname === "/login") return getPostLoginPath(profile.role);
+  if (profile.role === "student" && (pathname.startsWith("/teacher") || pathname === "/forbidden")) {
+    return getPostLoginPath(profile.role);
+  }
   if (pathname.startsWith("/teacher") && !canAccessTeacherRoutes(profile)) return "/forbidden";
   return null;
 }

@@ -51,7 +51,11 @@ test("route decisions protect teacher pages without redirecting the forbidden pa
   const student = { role: "student", status: "active" };
   const disabledAdmin = { role: "admin", status: "disabled" };
 
-  assert.equal(getAuthenticatedRouteRedirect("/teacher", student), "/forbidden");
+  for (const path of ["/login", "/teacher", "/teacher/courses", "/forbidden"]) {
+    assert.equal(getAuthenticatedRouteRedirect(path, student), "/spaces");
+  }
+  assert.equal(getAuthenticatedRouteRedirect("/teacher", { ...student, status: "disabled" }), "/forbidden");
+  assert.equal(getAuthenticatedRouteRedirect("/teacher", { role: "admin", status: "active" }), null);
   assert.equal(getAuthenticatedRouteRedirect("/home", student), null);
   assert.equal(getAuthenticatedRouteRedirect("/forbidden", disabledAdmin), null);
   assert.equal(getAuthenticatedRouteRedirect("/home", disabledAdmin), "/forbidden");

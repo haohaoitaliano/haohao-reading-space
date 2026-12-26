@@ -4,8 +4,7 @@ import Link from "next/link";
 import { LogIn } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { BrandMark } from "@/components/BrandMark";
-import { buildMagicLinkRedirect, getSafePostLoginPath } from "@/lib/auth-redirect";
-import { getPostLoginPath, type AuthProfile } from "@/lib/auth-policy";
+import { buildMagicLinkRedirect, buildLoginSessionCheck } from "@/lib/auth-redirect";
 import { validateLoginFields, validatePasswordResetEmail } from "@/lib/password-auth";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -35,26 +34,14 @@ export default function LoginPage() {
 
     try {
       const supabase = createSupabaseBrowserClient();
-      const { data, error: signInError } = await supabase.auth.signInWithPassword({
+      const { error: signInError } = await supabase.auth.signInWithPassword({
         email: email.trim().toLowerCase(),
         password,
       });
       if (signInError) throw signInError;
 
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("id, display_name, role, status")
-        .eq("id", data.user.id)
-        .maybeSingle<AuthProfile>();
-
-      if (!profile || profile.status !== "active") {
-        window.location.assign("/forbidden");
-        return;
-      }
-
-      const next = new URLSearchParams(window.location.search).get("next");
-      const destination = getSafePostLoginPath(next, profile.role) ?? getPostLoginPath(profile.role);
-      window.location.assign(destination);
+      // Let the proxy verify the persisted session and read the role on the server.
+      window.location.replace(buildLoginSessionCheck(window.location.search));
     } catch {
       setError("邮箱或密码不正确，请重新输入。");
       setSubmitting(false);

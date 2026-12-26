@@ -6,6 +6,7 @@ import {
   requiresCampMembership,
   type AuthProfile,
 } from "@/lib/auth-policy";
+import { getSafePostLoginPath } from "@/lib/auth-redirect";
 import { ACTIVE_CAMP_COOKIE, getActiveCampCookieOptions, getExpiredActiveCampCookieOptions } from "@/lib/active-camp-cookie";
 import { getSupabaseConfig, isSupabaseConfigured } from "./config";
 
@@ -31,6 +32,15 @@ export async function updateSupabaseSession(request: NextRequest) {
     return response;
   }
 
+  const checkingLogin = pathname === "/login" && request.nextUrl.searchParams.get("session") === "check";
+
+  function redirectWithCookies(url: URL) {
+    const redirect = NextResponse.redirect(url);
+    response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+    redirect.headers.set("Cache-Control", "private, no-store");
+    return redirect;
+  }
+
   const { url, publishableKey } = getSupabaseConfig();
   const supabase = createServerClient(url, publishableKey, {
     cookies: {
@@ -47,10 +57,15 @@ export async function updateSupabaseSession(request: NextRequest) {
   const userId = typeof data?.claims?.sub === "string" ? data.claims.sub : null;
 
   if (error || !userId) {
+    if (checkingLogin) {
+      const url = copyUrl(request, "/auth/error");
+      url.searchParams.set("reason", "missing_user");
+      return redirectWithCookies(url);
+    }
     if (!publicPaths.has(pathname)) {
       const loginUrl = copyUrl(request, "/login");
       loginUrl.searchParams.set("next", pathname);
-      return NextResponse.redirect(loginUrl);
+      return redirectWithCookies(loginUrl);
     }
     return response;
   }
@@ -62,13 +77,18 @@ export async function updateSupabaseSession(request: NextRequest) {
     .maybeSingle<AuthProfile>();
 
   if (!profile) {
-    return pathname === "/forbidden"
-      ? response
-      : NextResponse.redirect(copyUrl(request, "/forbidden"));
+    if (pathname === "/auth/error") return response;
+    const url = copyUrl(request, "/auth/error");
+    url.searchParams.set("reason", "profile_failed");
+    return redirectWithCookies(url);
   }
 
+  if (checkingLogin && profile.status === "active") {
+    const next = getSafePostLoginPath(request.nextUrl.searchParams.get("next"), profile.role);
+    if (next) return redirectWithCookies(new URL(next, request.url));
+  }
   const roleRedirect = getAuthenticatedRouteRedirect(pathname, profile);
-  if (roleRedirect) return NextResponse.redirect(copyUrl(request, roleRedirect));
+  if (roleRedirect) return redirectWithCookies(copyUrl(request, roleRedirect));
 
   if (
     profile.role === "student"
@@ -101,7 +121,7 @@ export async function updateSupabaseSession(request: NextRequest) {
       hasSelectedCamp,
     });
     if (membershipRedirect) {
-      return NextResponse.redirect(copyUrl(request, membershipRedirect));
+      return redirectWithCookies(copyUrl(request, membershipRedirect));
     }
   }
 

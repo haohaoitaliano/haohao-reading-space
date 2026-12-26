@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import {
   canAccessTeacherRoutes,
   getProfileDisplayName,
+  getPostLoginPath,
   type AuthProfile,
 } from "./auth-policy";
 import { isSupabaseConfigured } from "./supabase/config";
@@ -49,6 +50,8 @@ export async function requireAuthenticatedUser() {
 
 export async function requireAdmin() {
   const context = await requireAuthenticatedUser();
-  if (!canAccessTeacherRoutes(context.profile)) redirect("/forbidden");
+  if (!canAccessTeacherRoutes(context.profile)) {
+    redirect(context.profile.role === "student" ? getPostLoginPath("student") : "/forbidden");
+  }
   return context;
 }
