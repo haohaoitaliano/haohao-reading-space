@@ -481,6 +481,17 @@ p {
   min-height: 46px;
 }
 
+.teacher-area input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.teacher-area input[type="number"]::-webkit-inner-spin-button,
+.teacher-area input[type="number"]::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
 .field select {
   min-height: 46px;
 }
