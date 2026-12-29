@@ -193,6 +193,19 @@ p {
   align-items: flex-start;
 }
 
+.course-list-heading, .course-list-actions { flex-wrap: wrap; }
+.course-list-actions .button { flex: 1 1 140px; }
+.course-order-card-content { display: flex; align-items: flex-start; gap: 10px; }
+.course-order-handle { flex: 0 0 44px; padding: 8px; touch-action: none; cursor: grab; }
+.course-order-details { min-width: 0; flex: 1; }
+.course-order-details h3 { overflow-wrap: anywhere; }
+.course-order-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+.course-order-buttons .button { min-width: 44px; }
+.course-order-date { margin: 4px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+.course-order-option { display: flex; align-items: flex-start; gap: 10px; line-height: 1.5; }
+.course-order-option input { margin-top: 5px; }
+.course-order-preview-row { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--line); }
+
 .profile-info-row {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);

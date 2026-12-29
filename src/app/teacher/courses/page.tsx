@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { ArrowUpDown, Plus } from "lucide-react";
 import Link from "next/link";
 import { Header } from "@/components/Header";
 import { TeacherCourseCampFilter } from "@/components/TeacherCourseCampFilter";
@@ -46,12 +46,15 @@ export default async function TeacherCoursesPage({ searchParams }: {
         ) : null}
 
         <section className="stack">
-          <div className="row">
+          <div className="row course-list-heading">
             <div>
               <p className="kicker">Courses</p>
               <h2>课程列表</h2>
             </div>
-            <Link className="button" href={selectedCamp ? `/teacher/courses/new?camp=${selectedCamp.id}` : "/teacher/courses/new"}><Plus size={18} /> 新建课程</Link>
+            <div className="row course-list-actions">
+              {selectedCamp ? <Link className="button ghost" href={`/teacher/courses/order?camp=${encodeURIComponent(selectedCamp.id)}`}><ArrowUpDown size={18} /> 调整课程顺序</Link> : null}
+              <Link className="button" href={selectedCamp ? `/teacher/courses/new?camp=${selectedCamp.id}` : "/teacher/courses/new"}><Plus size={18} /> 新建课程</Link>
+            </div>
           </div>
 
           {selectedCamp ? <TeacherCourseCampFilter camps={camps} selectedCampId={selectedCamp.id} /> : null}
