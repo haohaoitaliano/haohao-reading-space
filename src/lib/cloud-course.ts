@@ -24,6 +24,7 @@ export type CourseEditorInput = {
   targetDurationSeconds: number | null;
   recordingAssignmentRequired: boolean;
   photoAssignmentRequired: boolean;
+  readAlongPdfId: string | null;
   vocabulary: CloudVocabularyItem[];
 };
 
@@ -73,6 +74,9 @@ export function validateCourseEditorInput(input: CourseEditorInput) {
   }
   if (typeof input.recordingAssignmentRequired !== "boolean" || typeof input.photoAssignmentRequired !== "boolean") {
     return "必交内容设置不正确";
+  }
+  if (input.readAlongPdfId !== null && (typeof input.readAlongPdfId !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.readAlongPdfId))) {
+    return "请选择本课已有的 PDF";
   }
   if (input.unlockMode === "manual" && !input.unlockAtLocal) {
     return "请选择手动解锁时间";

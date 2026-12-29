@@ -454,6 +454,7 @@ export function StudentCourseDetail({ course, latestSubmission, photoSubmissions
             latestSubmission={latestSubmission}
             maxDurationSeconds={STUDENT_RECORDING_MAX_SECONDS}
             onPreparedChange={handleRecordingPrepared}
+            readAlongPdf={course.pdfs.find((pdf) => pdf.id === course.readAlongPdfId)}
             targetDurationSeconds={course.targetDurationSeconds}
           />
 

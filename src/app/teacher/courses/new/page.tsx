@@ -48,6 +48,7 @@ export default async function NewTeacherCoursePage({ searchParams }: {
     videos: [],
     video: null,
     pdfs: [],
+    readAlongPdfId: null,
     submissionCount: 0,
   };
   const saveAction = createCloudCourse.bind(null, camp.id);

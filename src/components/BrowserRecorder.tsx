@@ -12,7 +12,9 @@ import {
   RECORDING_UNSUPPORTED_MESSAGE,
 } from "@/lib/recording-utils";
 import { validateManualStudentRecordingFile } from "@/lib/student-recording";
-import type { StudentCourseSubmissionSummary } from "@/lib/cloud-course-data";
+import type { CloudCoursePdf, StudentCourseSubmissionSummary } from "@/lib/cloud-course-data";
+import { PdfPreviewDialog } from "@/components/MediaPreviewDialog";
+import { useRouter } from "next/navigation";
 
 type RecorderState = "idle" | "requesting" | "recording" | "ready" | "error" | "submit_error";
 
@@ -40,12 +42,17 @@ export function BrowserRecorder({
   maxDurationSeconds,
   targetDurationSeconds,
   onPreparedChange,
+  readAlongPdf,
 }: {
   latestSubmission: StudentCourseSubmissionSummary | null;
   maxDurationSeconds: number;
   targetDurationSeconds: number | null;
   onPreparedChange: (recording: PreparedRecording | null) => void;
+  readAlongPdf?: CloudCoursePdf | null;
 }) {
+  const router = useRouter();
+  const [readAlongOpen, setReadAlongOpen] = useState(false);
+  const closingHistoryRef = useRef(false);
   const [state, setState] = useState<RecorderState>("idle");
   const [duration, setDuration] = useState(0);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
@@ -60,6 +67,54 @@ export function BrowserRecorder({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const microphoneRequestIdRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const leaveReadAlong = useCallback((fromHistory = false) => {
+    if (state === "recording" || state === "requesting") {
+      if (!window.confirm("正在录音，确定要退出阅读界面吗？录音会停止并保留在本课作业区。")) {
+        if (fromHistory) window.history.pushState({ readAlong: true }, "", window.location.href);
+        return false;
+      }
+      microphoneRequestIdRef.current += 1;
+      if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+      if (state === "requesting") setState("idle");
+    }
+    setReadAlongOpen(false);
+    if (!fromHistory) {
+      closingHistoryRef.current = true;
+      window.history.back();
+    }
+    return true;
+  }, [state]);
+
+  useEffect(() => {
+    if (!readAlongOpen) return;
+    function handlePopState() {
+      if (closingHistoryRef.current) {
+        closingHistoryRef.current = false;
+        return;
+      }
+      leaveReadAlong(true);
+    }
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [leaveReadAlong, readAlongOpen]);
+
+  useEffect(() => {
+    if (!readAlongOpen || (state !== "recording" && state !== "requesting")) return;
+    function warnBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [readAlongOpen, state]);
+
+  function openReadAlong() {
+    if (!readAlongPdf) return;
+    closingHistoryRef.current = false;
+    window.history.pushState({ readAlong: true }, "", window.location.href);
+    setReadAlongOpen(true);
+  }
 
   const stopTracks = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -321,6 +376,12 @@ export function BrowserRecorder({
         <p className="success-notice" role="status">✓ 录音成功 · {Math.round(duration)} 秒</p>
       ) : null}
 
+      {readAlongPdf ? (
+        <button className="button secondary full read-along-entry" onClick={openReadAlong} type="button">
+          <span>📖 打开阅读材料<small>边看文章，边录音</small></span>
+        </button>
+      ) : null}
+
       {state === "recording" ? (
         <button className="button danger full recorder-primary" onClick={stopRecording} type="button">
           <Square size={19} />
@@ -379,6 +440,38 @@ export function BrowserRecorder({
           </button>
         </div>
       </details>
+
+      {readAlongOpen && readAlongPdf ? (
+        <PdfPreviewDialog
+          downloadUrl={readAlongPdf.downloadUrl}
+          fileName={readAlongPdf.fileName}
+          onClose={leaveReadAlong}
+          onRefresh={() => {
+            if (state === "recording" || state === "requesting") {
+              setMessage("请先结束录音，再重新获取阅读材料。");
+              return;
+            }
+            if (leaveReadAlong()) router.refresh();
+          }}
+          signedUrl={readAlongPdf.signedUrl}
+          footer={
+            <div className="read-along-controls">
+              <div className={`record-status ${state === "recording" ? "is-recording" : ""}`} aria-live="polite">
+                <span className="record-dot" />
+                <div><strong>{state === "recording" ? "正在录音" : statusLabel}</strong><p>{formatRecordingDuration(duration)} / {formatRecordingDuration(maxDurationSeconds)}</p></div>
+              </div>
+              {hasRecording ? <audio controls preload="metadata" src={audioUrl} /> : null}
+              {state === "recording" ? (
+                <button className="button danger" onClick={stopRecording} type="button"><Square size={19} />结束录音</button>
+              ) : (
+                <button className="button" disabled={!canUseRecording} onClick={startRecording} type="button"><Mic size={19} />{hasRecording ? "重新录制" : "开始录音"}</button>
+              )}
+              {message ? <p className="notice" role="status">{message}</p> : null}
+              {hasRecording ? <p className="success-notice">录音已保留在本课作业区，返回后可提交。</p> : null}
+            </div>
+          }
+        />
+      ) : null}
 
     </section>
   );

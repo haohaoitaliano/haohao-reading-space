@@ -67,6 +67,7 @@ test("validates required admin course fields and vocabulary positions", () => {
     targetDurationSeconds: null,
     recordingAssignmentRequired: true,
     photoAssignmentRequired: false,
+    readAlongPdfId: null,
     vocabulary: [{ position: 1, word: "forno", meaningZh: "烤炉" }],
   };
 
@@ -87,4 +88,6 @@ test("validates required admin course fields and vocabulary positions", () => {
   }), null);
   assert.equal(validateCourseEditorInput({ ...valid, maxDurationSeconds: 0 }), "最大录音时长必须是大于 0 的整数秒数");
   assert.equal(validateCourseEditorInput({ ...valid, targetDurationSeconds: 121 }), "目标时长不能超过最大录音时长");
+  assert.equal(validateCourseEditorInput({ ...valid, readAlongPdfId: "another-course" }), "请选择本课已有的 PDF");
+  assert.equal(validateCourseEditorInput({ ...valid, readAlongPdfId: "7e63990f-197a-43cf-a1dc-26ca0d547a40" }), null);
 });

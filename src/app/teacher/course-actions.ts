@@ -63,6 +63,11 @@ export async function updateCloudCourse(
     .eq("id", courseId)
     .maybeSingle();
   if (!existing) return { success: false, message: "课程不存在。" };
+  if (input.readAlongPdfId) {
+    const { data: selectedPdf, error: pdfError } = await supabase.from("course_pdfs")
+      .select("id").eq("id", input.readAlongPdfId).eq("course_id", courseId).maybeSingle();
+    if (pdfError || !selectedPdf) return { success: false, message: "请选择本课已有的 PDF。" };
+  }
 
   const { error: courseError } = await supabase
     .from("courses")
@@ -88,6 +93,7 @@ export async function updateCloudCourse(
     reflection_prompt_it: input.reflectionPromptIt.trim() || null,
     recording_assignment_required: input.recordingAssignmentRequired,
     photo_assignment_required: input.photoAssignmentRequired,
+    read_along_pdf_id: input.readAlongPdfId,
     updated_by: profile.id,
     updated_at: new Date().toISOString(),
   });
@@ -207,6 +213,7 @@ export async function createCloudCourse(
   const { profile } = await requireAdmin();
   const validationError = validateCourseEditorInput(input);
   if (validationError) return { success: false, message: validationError };
+  if (input.readAlongPdfId) return { success: false, message: "请先创建课程并上传 PDF，再启用边读边录。" };
 
   const supabase = await createSupabaseServerClient();
   const readingBlocks = normalizeReadingBlocks(input.readingBlocks, input.readingText);

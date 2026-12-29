@@ -16,6 +16,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
@@ -327,12 +328,14 @@ export function PdfPreviewDialog({
   downloadUrl,
   onClose,
   onRefresh,
+  footer,
 }: {
   fileName: string;
   signedUrl: string;
   downloadUrl: string;
   onClose: () => void;
   onRefresh: () => void;
+  footer?: ReactNode;
 }) {
   const closeButtonRef = usePreviewDialog(onClose);
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null);
@@ -340,6 +343,27 @@ export function PdfPreviewDialog({
   const [progress, setProgress] = useState<number | null>(null);
   const [zoom, setZoom] = useState(1);
   const [retryKey, setRetryKey] = useState(0);
+  const [currentPage, setCurrentPage] = useState(1);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  function goToPage(pageNumber: number) {
+    const scroll = scrollRef.current;
+    const page = scroll?.querySelectorAll<HTMLElement>(".pdf-preview-page")[pageNumber - 1];
+    if (!scroll || !page) return;
+    scroll.scrollTo({ top: scroll.scrollTop + page.getBoundingClientRect().top - scroll.getBoundingClientRect().top, behavior: "smooth" });
+    setCurrentPage(pageNumber);
+  }
+
+  function trackCurrentPage() {
+    const scroll = scrollRef.current;
+    if (!scroll) return;
+    const pages = scroll.querySelectorAll<HTMLElement>(".pdf-preview-page");
+    let visiblePage = 1;
+    pages.forEach((page, index) => {
+      if (page.getBoundingClientRect().top - scroll.getBoundingClientRect().top <= 40) visiblePage = index + 1;
+    });
+    setCurrentPage(visiblePage);
+  }
 
   useEffect(() => {
     let stopped = false;
@@ -373,7 +397,7 @@ export function PdfPreviewDialog({
   }, [retryKey, signedUrl]);
 
   return (
-    <div aria-label={`PDF 预览：${fileName}`} aria-modal="true" className="media-preview-backdrop pdf-preview-backdrop" role="dialog">
+    <div aria-label={`PDF 预览：${fileName}`} aria-modal="true" className={`media-preview-backdrop pdf-preview-backdrop${footer ? " read-along-pdf" : ""}`} role="dialog">
       <div className="pdf-preview-panel">
         <header className="media-preview-header pdf-preview-header">
           <div className="media-preview-title"><FileText size={20} /><strong>{fileName}</strong>{document ? <span>{document.numPages} 页</span> : null}</div>
@@ -384,13 +408,16 @@ export function PdfPreviewDialog({
         </header>
 
         <div className="pdf-preview-toolbar" aria-label="PDF 缩放工具">
+          {footer ? <><button aria-label="上一页" disabled={currentPage <= 1} onClick={() => goToPage(currentPage - 1)} type="button"><ChevronLeft size={18} /></button>
+          <span>{currentPage} / {document?.numPages ?? "–"}</span>
+          <button aria-label="下一页" disabled={!document || currentPage >= document.numPages} onClick={() => goToPage(currentPage + 1)} type="button"><ChevronRight size={18} /></button></> : null}
           <button aria-label="缩小 PDF" disabled={zoom <= 0.75} onClick={() => setZoom((value) => clamp(value - 0.25, 0.75, 2.5))} type="button"><Minus size={18} /></button>
           <span>{Math.round(zoom * 100)}%</span>
           <button aria-label="放大 PDF" disabled={zoom >= 2.5} onClick={() => setZoom((value) => clamp(value + 0.25, 0.75, 2.5))} type="button"><Plus size={18} /></button>
           <button aria-label="重置 PDF 缩放" disabled={zoom === 1} onClick={() => setZoom(1)} type="button"><RotateCcw size={17} /></button>
         </div>
 
-        <div className="pdf-preview-scroll">
+        <div className="pdf-preview-scroll" onScroll={trackCurrentPage} ref={scrollRef}>
           {state === "loading" ? (
             <p className="media-preview-status"><LoaderCircle className="spinning" size={24} />正在加载 PDF{progress === null ? "…" : ` · ${progress}%`}</p>
           ) : null}
@@ -414,6 +441,7 @@ export function PdfPreviewDialog({
             <PdfPageCanvas document={document} key={index + 1} pageNumber={index + 1} zoom={zoom} />
           )) : null}
         </div>
+        {footer ? <div className="pdf-recording-footer">{footer}</div> : null}
       </div>
     </div>
   );

@@ -54,6 +54,7 @@ export type CloudCourseDetail = CloudCourseSummary & {
   videos: CloudCourseVideo[];
   video: CloudCourseVideo | null;
   pdfs: CloudCoursePdf[];
+  readAlongPdfId: string | null;
   submissionCount: number;
 };
 
@@ -402,7 +403,7 @@ export async function getStudentCourseByDay(userId: string, dayNumber: number) {
     await Promise.all([
       supabase
         .from("course_contents")
-        .select("description, reading_text, reading_blocks, reflection_prompt_zh, reflection_prompt_it, recording_assignment_required, photo_assignment_required")
+        .select("description, reading_text, reading_blocks, reflection_prompt_zh, reflection_prompt_it, recording_assignment_required, photo_assignment_required, read_along_pdf_id")
         .eq("course_id", summary.id)
         .maybeSingle<{
           description: string | null;
@@ -412,6 +413,7 @@ export async function getStudentCourseByDay(userId: string, dayNumber: number) {
           reflection_prompt_it: string | null;
           recording_assignment_required: boolean;
           photo_assignment_required: boolean;
+          read_along_pdf_id: string | null;
         }>(),
       supabase
         .from("course_vocabulary")
@@ -496,6 +498,7 @@ export async function getStudentCourseByDay(userId: string, dayNumber: number) {
     videos,
     video: videos[0] ?? null,
     pdfs,
+    readAlongPdfId: content.read_along_pdf_id && pdfs.some((pdf) => pdf.id === content.read_along_pdf_id) ? content.read_along_pdf_id : null,
     submissionCount: 0,
   };
 
@@ -553,7 +556,7 @@ export async function getAdminCourse(courseId: string) {
   ] = await Promise.all([
     supabase
       .from("course_contents")
-      .select("description, reading_text, reading_blocks, reflection_prompt_zh, reflection_prompt_it, recording_assignment_required, photo_assignment_required")
+      .select("description, reading_text, reading_blocks, reflection_prompt_zh, reflection_prompt_it, recording_assignment_required, photo_assignment_required, read_along_pdf_id")
       .eq("course_id", courseId)
       .maybeSingle<{
         description: string | null;
@@ -563,6 +566,7 @@ export async function getAdminCourse(courseId: string) {
         reflection_prompt_it: string | null;
         recording_assignment_required: boolean;
         photo_assignment_required: boolean;
+        read_along_pdf_id: string | null;
       }>(),
     supabase
       .from("course_vocabulary")
@@ -625,6 +629,7 @@ export async function getAdminCourse(courseId: string) {
     video: videos[0] ?? null,
     pdfs: (await Promise.all(((pdfRows ?? []) as CoursePdfRow[]).map((pdf) => createSignedCoursePdf(supabase, pdf))))
       .filter((pdf): pdf is CloudCoursePdf => Boolean(pdf)),
+    readAlongPdfId: content?.read_along_pdf_id ?? null,
     submissionCount: (submissionResult.count ?? 0) + (photoSubmissionResult.count ?? 0),
   } satisfies CloudCourseDetail;
 }

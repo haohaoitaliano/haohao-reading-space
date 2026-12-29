@@ -42,6 +42,7 @@ function toEditorInput(course: CloudCourseDetail): CourseEditorInput {
     targetDurationSeconds: course.targetDurationSeconds,
     recordingAssignmentRequired: course.recordingAssignmentRequired,
     photoAssignmentRequired: course.photoAssignmentRequired,
+    readAlongPdfId: course.readAlongPdfId,
     vocabulary: course.vocabulary.map((item) => ({ ...item })),
   };
 }
@@ -372,6 +373,7 @@ export function TeacherCourseEditor({
       const result = await response.json() as { success?: boolean; message?: string };
       if (!response.ok || !result.success) throw new Error(result.message || "PDF 删除失败，请重试。");
       setPdfs((current) => current.filter((item) => item.id !== pdf.id));
+      if (course.readAlongPdfId === pdf.id) updateField("readAlongPdfId", null);
       setMessage(result.message || "PDF 已删除。");
       router.refresh();
     } catch (deleteError) {
@@ -532,6 +534,21 @@ export function TeacherCourseEditor({
             照片必交
           </label>
           <small>录音和照片始终都可上传；未勾选必交项时，学员可以任选、同时提交或跳过。</small>
+        </fieldset>
+        <fieldset className="assignment-options">
+          <legend>边读边录</legend>
+          <label>
+            <input checked={Boolean(course.readAlongPdfId)} disabled={!pdfs.length} onChange={(event) => updateField("readAlongPdfId", event.target.checked ? pdfs[0].id : null)} type="checkbox" />
+            启用边读边录
+          </label>
+          {course.readAlongPdfId ? (
+            <label className="field">阅读材料
+              <select onChange={(event) => updateField("readAlongPdfId", event.target.value)} value={course.readAlongPdfId}>
+                {pdfs.map((pdf) => <option key={pdf.id} value={pdf.id}>{pdf.fileName}</option>)}
+              </select>
+            </label>
+          ) : null}
+          <small>{pdfs.length ? "选择本课已上传的 PDF，学员可在阅读时录音。" : "请先创建课程并上传 PDF，再启用此功能。"}</small>
         </fieldset>
       </section>
 
