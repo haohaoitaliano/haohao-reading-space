@@ -63,13 +63,25 @@ export async function getPublicSubmissionInteractionContext(submissionId: string
   const campResult = await getActiveCampForUser(auth.profile.id);
   if (campResult.state !== "ok") return { state: "unavailable" as const };
   const supabase = await createSupabaseServerClient();
+  const { data: assignment, error: assignmentError } = await supabase
+    .from("student_assignment_submissions")
+    .select("id, camp_id, user_id, visibility")
+    .eq("id", submissionId)
+    .eq("camp_id", campResult.camp.id)
+    .eq("visibility", "public")
+    .is("deleted_at", null)
+    .maybeSingle<InteractionTarget>();
+  if (assignmentError) return { state: "not_found" as const };
+  if (assignment) return { state: "ok" as const, auth, submission: assignment, targetColumn: "assignment_submission_id" as const, supabase };
   const { data: submission, error } = await supabase
     .from("student_submissions")
     .select("id, camp_id, user_id, visibility")
     .eq("id", submissionId)
     .eq("camp_id", campResult.camp.id)
     .eq("visibility", "public")
+    .eq("is_active", true)
+    .is("deleted_at", null)
     .maybeSingle<InteractionTarget>();
   if (error || !submission) return { state: "not_found" as const };
-  return { state: "ok" as const, auth, submission, supabase };
+  return { state: "ok" as const, auth, submission, targetColumn: "submission_id" as const, supabase };
 }

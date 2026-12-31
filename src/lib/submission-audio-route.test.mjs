@@ -28,16 +28,16 @@ test("audio GET returns a fresh signed resource without proxying the recording",
   assert.doesNotMatch(source, /NextResponse\.redirect/);
 });
 
-test("submitted audio cannot be replaced and whole submissions can be deleted", async () => {
+test("submitted audio retains its original object when a legacy submission is removed", async () => {
   const audioRoute = await readFile(routeUrl, "utf8");
   const submissionRoute = await readFile(submissionRouteUrl, "utf8");
   const card = await readFile(cardUrl, "utf8");
 
   assert.doesNotMatch(audioRoute, /export async function PUT/);
   assert.match(submissionRoute, /export async function DELETE/);
-  assert.match(submissionRoute, /\.from\("student_submissions"\)[\s\S]*\.delete\(\)/);
-  assert.match(submissionRoute, /STUDENT_RECORDING_BUCKET/);
-  assert.match(card, /删除此次提交/);
+  assert.match(submissionRoute, /remove_legacy_student_submission/);
+  assert.doesNotMatch(submissionRoute, /\.remove\(paths\)/);
+  assert.match(card, /删除作业/);
   assert.doesNotMatch(card, /替换录音|method:\s*"PUT"/);
 });
 

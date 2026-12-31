@@ -40,9 +40,13 @@ export type CloudCourseSummary = {
   targetDurationSeconds: number | null;
   recordingAssignmentRequired: boolean;
   photoAssignmentRequired: boolean;
+  writtenRequirement: "photo" | "text" | "either" | "none";
+  noCheckinRequired: boolean;
 };
 
 export type CloudCourseDetail = CloudCourseSummary & {
+  previousRecordingAssignmentRequired: boolean;
+  previousPhotoAssignmentRequired: boolean;
   description: string;
   readingText: string;
   readingBlocks: ReadingContentBlock[];
@@ -176,6 +180,10 @@ type CourseAssignmentRow = {
   course_id: string;
   recording_assignment_required: boolean;
   photo_assignment_required: boolean;
+  written_requirement: "photo" | "text" | "either" | "none" | null;
+  no_checkin_required: boolean;
+  previous_recording_assignment_required: boolean;
+  previous_photo_assignment_required: boolean;
 };
 
 async function createSignedCourseAudio(supabase: SupabaseClient, row: CourseAudioRow | null) {
@@ -331,6 +339,8 @@ function mapSummary(row: CourseScheduleRow, assignment?: CourseAssignmentRow): C
       : null,
     recordingAssignmentRequired: assignment?.recording_assignment_required ?? false,
     photoAssignmentRequired: assignment?.photo_assignment_required ?? false,
+    writtenRequirement: assignment?.written_requirement ?? (assignment?.photo_assignment_required ? "photo" : "none"),
+    noCheckinRequired: assignment?.no_checkin_required ?? false,
   };
 }
 
@@ -338,7 +348,7 @@ async function getAssignmentMap(supabase: SupabaseClient, courseIds: string[]) {
   if (!courseIds.length) return new Map<string, CourseAssignmentRow>();
   const { data, error } = await supabase
     .from("course_contents")
-    .select("course_id, recording_assignment_required, photo_assignment_required")
+    .select("course_id, recording_assignment_required, photo_assignment_required, written_requirement, no_checkin_required, previous_recording_assignment_required, previous_photo_assignment_required")
     .in("course_id", courseIds);
   if (error) return null;
   return new Map(((data ?? []) as CourseAssignmentRow[]).map((row) => [row.course_id, row]));
@@ -399,11 +409,12 @@ export async function getStudentCourseByDay(userId: string, dayNumber: number) {
     { data: readingImageRows, error: readingImageError },
     { data: latestSubmissionRow, error: latestSubmissionError },
     { data: latestPhotoSubmissionRow, error: latestPhotoSubmissionError },
+    { data: latestAssignmentRow, error: latestAssignmentError },
   ] =
     await Promise.all([
       supabase
         .from("course_contents")
-        .select("description, reading_text, reading_blocks, reflection_prompt_zh, reflection_prompt_it, recording_assignment_required, photo_assignment_required, read_along_pdf_id")
+        .select("description, reading_text, reading_blocks, reflection_prompt_zh, reflection_prompt_it, recording_assignment_required, photo_assignment_required, written_requirement, read_along_pdf_id")
         .eq("course_id", summary.id)
         .maybeSingle<{
           description: string | null;
@@ -413,6 +424,7 @@ export async function getStudentCourseByDay(userId: string, dayNumber: number) {
           reflection_prompt_it: string | null;
           recording_assignment_required: boolean;
           photo_assignment_required: boolean;
+          written_requirement: "photo" | "text" | "either" | "none" | null;
           read_along_pdf_id: string | null;
         }>(),
       supabase
@@ -445,6 +457,8 @@ export async function getStudentCourseByDay(userId: string, dayNumber: number) {
         .eq("user_id", userId)
         .eq("camp_id", campResult.camp.id)
         .eq("course_id", summary.id)
+        .eq("is_active", true)
+        .is("deleted_at", null)
         .order("version", { ascending: false })
         .limit(1)
         .maybeSingle<{
@@ -458,12 +472,23 @@ export async function getStudentCourseByDay(userId: string, dayNumber: number) {
         .eq("user_id", userId)
         .eq("camp_id", campResult.camp.id)
         .eq("course_id", summary.id)
+        .is("deleted_at", null)
         .order("version", { ascending: false })
         .limit(1)
         .maybeSingle<{ version: number; created_at: string }>(),
+      supabase
+        .from("student_assignment_submissions")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("camp_id", campResult.camp.id)
+        .eq("course_id", summary.id)
+        .is("deleted_at", null)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle<{ id: string }>(),
     ]);
 
-  if (contentError || vocabularyError || audioError || videoError || pdfError || readingImageError || latestSubmissionError || latestPhotoSubmissionError || !content) {
+  if (contentError || vocabularyError || audioError || videoError || pdfError || readingImageError || latestSubmissionError || latestPhotoSubmissionError || latestAssignmentError || !content) {
     return { state: "database_error" as const, camp: campResult.camp, course: null };
   }
 
@@ -475,6 +500,8 @@ export async function getStudentCourseByDay(userId: string, dayNumber: number) {
   ]);
   const detail: CloudCourseDetail = {
     ...summary,
+    previousRecordingAssignmentRequired: assignments.get(courseRow.id)?.previous_recording_assignment_required ?? false,
+    previousPhotoAssignmentRequired: assignments.get(courseRow.id)?.previous_photo_assignment_required ?? false,
     description: content.description ?? "",
     readingText: content.reading_text ?? "",
     readingBlocks: normalizeReadingBlocks((content as { reading_blocks?: unknown }).reading_blocks, content.reading_text ?? ""),
@@ -483,6 +510,7 @@ export async function getStudentCourseByDay(userId: string, dayNumber: number) {
     reflectionPromptIt: content.reflection_prompt_it ?? "",
     recordingAssignmentRequired: content.recording_assignment_required,
     photoAssignmentRequired: content.photo_assignment_required,
+    writtenRequirement: content.written_requirement ?? (content.photo_assignment_required ? "photo" : "none"),
     vocabulary: ((vocabulary ?? []) as Array<{
       id: string;
       position: number;
@@ -515,6 +543,7 @@ export async function getStudentCourseByDay(userId: string, dayNumber: number) {
       version: latestPhotoSubmissionRow.version,
       createdAt: latestPhotoSubmissionRow.created_at,
     } : null,
+    latestAssignmentId: latestAssignmentRow?.id ?? null,
   };
 }
 
@@ -556,7 +585,7 @@ export async function getAdminCourse(courseId: string) {
   ] = await Promise.all([
     supabase
       .from("course_contents")
-      .select("description, reading_text, reading_blocks, reflection_prompt_zh, reflection_prompt_it, recording_assignment_required, photo_assignment_required, read_along_pdf_id")
+      .select("description, reading_text, reading_blocks, reflection_prompt_zh, reflection_prompt_it, recording_assignment_required, photo_assignment_required, written_requirement, read_along_pdf_id")
       .eq("course_id", courseId)
       .maybeSingle<{
         description: string | null;
@@ -566,6 +595,7 @@ export async function getAdminCourse(courseId: string) {
         reflection_prompt_it: string | null;
         recording_assignment_required: boolean;
         photo_assignment_required: boolean;
+        written_requirement: "photo" | "text" | "either" | "none" | null;
         read_along_pdf_id: string | null;
       }>(),
     supabase
@@ -605,6 +635,8 @@ export async function getAdminCourse(courseId: string) {
   const videos = await createSignedCourseVideos(supabase, videoRows as CourseVideoRow[] | null);
   return {
     ...summary,
+    previousRecordingAssignmentRequired: assignments.get(row.id)?.previous_recording_assignment_required ?? false,
+    previousPhotoAssignmentRequired: assignments.get(row.id)?.previous_photo_assignment_required ?? false,
     description: content?.description ?? "",
     readingText: content?.reading_text ?? "",
     readingBlocks: normalizeReadingBlocks(content?.reading_blocks, content?.reading_text ?? ""),
@@ -613,6 +645,7 @@ export async function getAdminCourse(courseId: string) {
     reflectionPromptIt: content?.reflection_prompt_it ?? "",
     recordingAssignmentRequired: content?.recording_assignment_required ?? false,
     photoAssignmentRequired: content?.photo_assignment_required ?? false,
+    writtenRequirement: content?.written_requirement ?? (content?.photo_assignment_required ? "photo" : "none"),
     vocabulary: ((vocabulary ?? []) as Array<{
       id: string;
       position: number;

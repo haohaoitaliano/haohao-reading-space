@@ -70,9 +70,9 @@ export async function getAdminUserAssignments(userId: string, campId: string) {
 export async function getAdminUserAssignmentCount(userId: string) {
   const supabase = await createSupabaseServerClient();
   const [unified, recordings, photos] = await Promise.all([
-    supabase.from("student_assignment_submissions").select("course_id").eq("user_id", userId),
-    supabase.from("student_submissions").select("course_id").eq("user_id", userId),
-    supabase.from("student_photo_submissions").select("course_id").eq("user_id", userId),
+    supabase.from("student_assignment_submissions").select("course_id").eq("user_id", userId).is("deleted_at", null),
+    supabase.from("student_submissions").select("course_id").eq("user_id", userId).is("assignment_submission_id", null).is("deleted_at", null),
+    supabase.from("student_photo_submissions").select("course_id").eq("user_id", userId).is("assignment_submission_id", null).is("deleted_at", null),
   ]);
   if (unified.error || recordings.error || photos.error) return { count: 0, error: true };
   const courseIds = new Set([

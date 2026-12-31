@@ -67,11 +67,17 @@ test("validates required admin course fields and vocabulary positions", () => {
     targetDurationSeconds: null,
     recordingAssignmentRequired: true,
     photoAssignmentRequired: false,
+    writtenRequirement: "none",
+    noCheckinRequired: false,
+    previousRecordingAssignmentRequired: false,
+    previousPhotoAssignmentRequired: false,
     readAlongPdfId: null,
     vocabulary: [{ position: 1, word: "forno", meaningZh: "烤炉" }],
   };
 
   assert.equal(validateCourseEditorInput(valid), null);
+  assert.equal(validateCourseEditorInput({ ...valid, noCheckinRequired: true }), "无需打卡设置不正确");
+  assert.equal(validateCourseEditorInput({ ...valid, noCheckinRequired: true, recordingAssignmentRequired: false }), null);
   assert.equal(validateCourseEditorInput({ ...valid, dayNumber: 0 }), null);
   assert.equal(validateCourseEditorInput({ ...valid, dayNumber: -1 }), "课程天数不能小于 0");
   assert.equal(validateCourseEditorInput({ ...valid, italianTitle: "" }), "请输入意大利语标题");
@@ -87,7 +93,7 @@ test("validates required admin course fields and vocabulary positions", () => {
     vocabulary: [],
   }), null);
   assert.equal(validateCourseEditorInput({ ...valid, maxDurationSeconds: 0 }), "最大录音时长必须是大于 0 的整数秒数");
-  assert.equal(validateCourseEditorInput({ ...valid, targetDurationSeconds: 121 }), "目标时长不能超过最大录音时长");
+  assert.equal(validateCourseEditorInput({ ...valid, targetDurationSeconds: 301 }), "目标时长不能超过 5 分钟");
   assert.equal(validateCourseEditorInput({ ...valid, readAlongPdfId: "another-course" }), "请选择本课已有的 PDF");
   assert.equal(validateCourseEditorInput({ ...valid, readAlongPdfId: "7e63990f-197a-43cf-a1dc-26ca0d547a40" }), null);
 });

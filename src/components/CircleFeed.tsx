@@ -155,6 +155,10 @@ export function CircleFeed({
       {cards.map(({ submission, assignment }) => (
         <CloudSubmissionCard
           assignmentId={assignment?.assignmentId}
+          manageable={Boolean(submission.isOwn)}
+          editedAt={assignment?.editedAt}
+          recordings={assignment?.recordings}
+          text={assignment?.text}
           focusCommentId={submission.id === focusedSubmissionId ? focusCommentId : undefined}
           key={assignment?.assignmentId ?? submission.id}
           photos={assignment?.photos}

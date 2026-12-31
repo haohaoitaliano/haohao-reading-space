@@ -9,8 +9,9 @@ import { getStudentPhotoMimeType, STUDENT_PHOTO_MAX_COUNT, validateStudentPhotoF
 export type PreparedPhoto = { id: string; file: File };
 type SelectedPhoto = PreparedPhoto & { previewUrl: string };
 
-export function PhotoAssignmentUploader({ onPreparedChange }: {
+export function PhotoAssignmentUploader({ onPreparedChange, maxCount = STUDENT_PHOTO_MAX_COUNT }: {
   onPreparedChange: (photos: PreparedPhoto[]) => void;
+  maxCount?: number;
 }) {
   const [photos, setPhotos] = useState<SelectedPhoto[]>([]);
   const [error, setError] = useState("");
@@ -26,7 +27,7 @@ export function PhotoAssignmentUploader({ onPreparedChange }: {
 
   async function addFiles(files: File[]) {
     setError("");
-    if (photos.length + files.length > STUDENT_PHOTO_MAX_COUNT) {
+    if (photos.length + files.length > maxCount) {
       setError("每次最多选择 3 张照片，请先移除多余照片。");
       return;
     }
@@ -76,17 +77,17 @@ export function PhotoAssignmentUploader({ onPreparedChange }: {
   return (
     <section className="quiet-card assignment-panel handwriting-assignment stack" aria-labelledby="handwriting-assignment-title">
       <div>
-        <h2 id="handwriting-assignment-title">手写输出</h2>
+        <h2 id="handwriting-assignment-title">书面输出 · Produzione scritta</h2>
         <p className="assignment-guidance">拿出纸和笔，写下今天学到的意大利语，再拍照上传吧！</p>
       </div>
       <div className="grid-two photo-picker-actions">
         <label className="button secondary upload-picker">
           <Camera size={18} />手机拍照
-          <input accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" capture="environment" disabled={processing || photos.length >= 3} onChange={handleFiles} type="file" />
+          <input accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" capture="environment" disabled={processing || photos.length >= maxCount} onChange={handleFiles} type="file" />
         </label>
         <label className="button secondary upload-picker">
           <Images size={18} />从相册选择
-          <input accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" disabled={processing || photos.length >= 3} multiple onChange={handleFiles} type="file" />
+          <input accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" disabled={processing || photos.length >= maxCount} multiple onChange={handleFiles} type="file" />
         </label>
       </div>
       {processing ? <p className="notice" role="status">正在压缩照片，请稍候…</p> : null}

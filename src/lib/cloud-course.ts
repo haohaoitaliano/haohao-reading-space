@@ -24,6 +24,10 @@ export type CourseEditorInput = {
   targetDurationSeconds: number | null;
   recordingAssignmentRequired: boolean;
   photoAssignmentRequired: boolean;
+  writtenRequirement: "photo" | "text" | "either" | "none";
+  noCheckinRequired: boolean;
+  previousRecordingAssignmentRequired: boolean;
+  previousPhotoAssignmentRequired: boolean;
   readAlongPdfId: string | null;
   vocabulary: CloudVocabularyItem[];
 };
@@ -75,6 +79,13 @@ export function validateCourseEditorInput(input: CourseEditorInput) {
   if (typeof input.recordingAssignmentRequired !== "boolean" || typeof input.photoAssignmentRequired !== "boolean") {
     return "必交内容设置不正确";
   }
+  if (!["photo", "text", "either", "none"].includes(input.writtenRequirement)) return "书面作业要求不正确";
+  if (typeof input.noCheckinRequired !== "boolean"
+    || typeof input.previousRecordingAssignmentRequired !== "boolean"
+    || typeof input.previousPhotoAssignmentRequired !== "boolean"
+    || (input.noCheckinRequired && (input.recordingAssignmentRequired || input.photoAssignmentRequired))) {
+    return "无需打卡设置不正确";
+  }
   if (input.readAlongPdfId !== null && (typeof input.readAlongPdfId !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.readAlongPdfId))) {
     return "请选择本课已有的 PDF";
   }
@@ -92,9 +103,9 @@ export function validateCourseEditorInput(input: CourseEditorInput) {
   }
   if (
     input.targetDurationSeconds !== null
-    && input.targetDurationSeconds > input.maxDurationSeconds
+    && input.targetDurationSeconds > 300
   ) {
-    return "目标时长不能超过最大录音时长";
+    return "目标时长不能超过 5 分钟";
   }
 
   const positions = new Set<number>();

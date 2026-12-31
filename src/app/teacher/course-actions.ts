@@ -93,6 +93,10 @@ export async function updateCloudCourse(
     reflection_prompt_it: input.reflectionPromptIt.trim() || null,
     recording_assignment_required: input.recordingAssignmentRequired,
     photo_assignment_required: input.photoAssignmentRequired,
+    written_requirement: input.writtenRequirement,
+    no_checkin_required: input.noCheckinRequired,
+    previous_recording_assignment_required: input.previousRecordingAssignmentRequired,
+    previous_photo_assignment_required: input.previousPhotoAssignmentRequired,
     read_along_pdf_id: input.readAlongPdfId,
     updated_by: profile.id,
     updated_at: new Date().toISOString(),
@@ -258,6 +262,10 @@ export async function createCloudCourse(
     photo_assignment_enabled: false,
     recording_assignment_required: input.recordingAssignmentRequired,
     photo_assignment_required: input.photoAssignmentRequired,
+    written_requirement: input.writtenRequirement,
+    no_checkin_required: input.noCheckinRequired,
+    previous_recording_assignment_required: input.previousRecordingAssignmentRequired,
+    previous_photo_assignment_required: input.previousPhotoAssignmentRequired,
     updated_by: profile.id,
   });
 

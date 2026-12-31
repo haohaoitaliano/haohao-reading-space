@@ -221,6 +221,8 @@ type CourseContentRow = {
   photo_assignment_enabled: boolean;
   recording_assignment_required: boolean;
   photo_assignment_required: boolean;
+  written_requirement: "photo" | "text" | "either" | "none" | null;
+  no_checkin_required: boolean;
 };
 type SubmissionRow = { camp_id: string; user_id: string; course_id: string };
 
@@ -233,6 +235,7 @@ export async function getAdminLearningProgress() {
     courseContentsResult,
     recordingSubmissionResults,
     photoSubmissionResults,
+    unifiedSubmissionResults,
   ] = await Promise.all([
     supabase
       .from("camp_members")
@@ -241,20 +244,26 @@ export async function getAdminLearningProgress() {
     supabase.rpc("get_course_schedule", { target_camp_id: null }),
     supabase
       .from("course_contents")
-      .select("course_id, recording_assignment_enabled, photo_assignment_enabled, recording_assignment_required, photo_assignment_required"),
+      .select("course_id, recording_assignment_enabled, photo_assignment_enabled, recording_assignment_required, photo_assignment_required, written_requirement, no_checkin_required"),
     Promise.all(camps.map((camp) => supabase
       .from("student_submissions")
       .select("camp_id, user_id, course_id")
-      .eq("camp_id", camp.id))),
+      .eq("camp_id", camp.id).eq("is_active", true).is("deleted_at", null)
+      .is("assignment_submission_id", null))),
     Promise.all(camps.map((camp) => supabase
       .from("student_photo_submissions")
       .select("camp_id, user_id, course_id")
-      .eq("camp_id", camp.id))),
+      .eq("camp_id", camp.id).is("deleted_at", null).is("assignment_submission_id", null))),
+    Promise.all(camps.map((camp) => supabase
+      .from("student_assignment_submissions")
+      .select("camp_id, user_id, course_id, text_content, photo_count, has_recording")
+      .eq("camp_id", camp.id).is("deleted_at", null))),
   ]);
   if (
     membersResult.error || coursesResult.error || courseContentsResult.error
     || recordingSubmissionResults.some((result) => result.error)
     || photoSubmissionResults.some((result) => result.error)
+    || unifiedSubmissionResults.some((result) => result.error)
   ) {
     return { camps: [] as Array<{ camp: CloudCamp; courses: []; students: [] }>, error: true };
   }
@@ -270,6 +279,15 @@ export async function getAdminLearningProgress() {
   const photoSubmissions = photoSubmissionResults.flatMap((result) => (
     (result.data ?? []) as SubmissionRow[]
   ));
+  const textSubmissions = unifiedSubmissionResults.flatMap((result) => (
+    (result.data ?? []) as Array<SubmissionRow & { text_content: string; photo_count: number }>
+  )).filter((row) => row.text_content.trim());
+  const unifiedPhotos = unifiedSubmissionResults.flatMap((result) => (
+    (result.data ?? []) as Array<SubmissionRow & { photo_count: number }>
+  )).filter((row) => row.photo_count > 0);
+  const unifiedRecordings = unifiedSubmissionResults.flatMap((result) => (
+    (result.data ?? []) as Array<SubmissionRow & { has_recording: boolean }>
+  )).filter((row) => row.has_recording);
   return {
     error: false,
     camps: camps.map((camp) => {
@@ -292,6 +310,8 @@ export async function getAdminLearningProgress() {
             effectiveUnlockAt: row.effective_unlock_at,
             recordingAssignmentRequired: content?.recording_assignment_required ?? false,
             photoAssignmentRequired: content?.photo_assignment_required ?? false,
+            writtenRequirement: content?.written_requirement ?? (content?.photo_assignment_required ? "photo" : "none"),
+            noCheckinRequired: content?.no_checkin_required ?? false,
             legacyAssignmentEnabled: Boolean(
               content?.recording_assignment_enabled || content?.photo_assignment_enabled
             ),
@@ -303,10 +323,25 @@ export async function getAdminLearningProgress() {
             courseId: row.course_id,
             kind: "recording" as const,
           })),
+          ...unifiedRecordings.filter((row) => row.camp_id === camp.id).map((row) => ({
+            userId: row.user_id,
+            courseId: row.course_id,
+            kind: "recording" as const,
+          })),
           ...photoSubmissions.filter((row) => row.camp_id === camp.id).map((row) => ({
             userId: row.user_id,
             courseId: row.course_id,
             kind: "photo" as const,
+          })),
+          ...unifiedPhotos.filter((row) => row.camp_id === camp.id).map((row) => ({
+            userId: row.user_id,
+            courseId: row.course_id,
+            kind: "photo" as const,
+          })),
+          ...textSubmissions.filter((row) => row.camp_id === camp.id).map((row) => ({
+            userId: row.user_id,
+            courseId: row.course_id,
+            kind: "text" as const,
           })),
         ],
       });

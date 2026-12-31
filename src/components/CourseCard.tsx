@@ -22,6 +22,7 @@ export function CourseCard({ course }: { course: CloudCourseSummary }) {
             </span>
           </div>
           <p style={{ marginBottom: 4 }}>{course.chineseTitle}</p>
+          {course.noCheckinRequired ? <span className="pill muted">无需打卡</span> : null}
           {!course.isUnlocked ? (
             <p style={{ margin: 0, fontSize: 13 }}>解锁时间：{formatUnlockDateTime(course.unlockAt, course.timezone)}</p>
           ) : null}

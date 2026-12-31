@@ -33,7 +33,7 @@ export default async function ProgressPage() {
           <p style={{ margin: 0 }}>
             {submissionError
               ? "提交记录暂时无法读取"
-              : `${stats.completionPercent}% · 已完成 ${stats.completedTasks} / ${stats.openedTasks} 个已开放任务`}
+              : stats.openedTasks === 0 ? "暂无需打卡课程" : `${stats.completionPercent}% · 已完成 ${stats.completedTasks} / ${stats.openedTasks} 个已开放任务`}
           </p>
         </section>
 

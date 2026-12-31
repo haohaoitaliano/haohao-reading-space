@@ -13,16 +13,28 @@ async function getStudentApplauseStats(userId: string, campId: string) {
     .from("submission_encouragements")
     .select(selection, { count: "exact", head: true })
     .eq("student_submissions.user_id", userId)
-    .eq("student_submissions.camp_id", campId);
-  const [totalResult, todayResult] = await Promise.all([
+    .eq("student_submissions.camp_id", campId)
+    .is("student_submissions.assignment_submission_id", null);
+  const [totalResult, todayResult, assignmentsResult] = await Promise.all([
     baseQuery(),
     baseQuery().gte("created_at", start).lt("created_at", end),
+    supabase.from("student_assignment_submissions").select("id")
+      .eq("user_id", userId).eq("camp_id", campId).is("deleted_at", null),
   ]);
+  const ids = (assignmentsResult.data ?? []).map((row) => row.id);
+  const batches = Array.from({ length: Math.ceil(ids.length / 50) }, (_, index) => ids.slice(index * 50, (index + 1) * 50));
+  const assignmentCounts = await Promise.all(batches.map(async (batch) => {
+    const filter = `submission_id.in.(${batch.join(",")}),assignment_submission_id.in.(${batch.join(",")})`;
+    const query = () => supabase.from("submission_encouragements")
+      .select("id", { count: "exact", head: true }).or(filter);
+    const [total, today] = await Promise.all([query(), query().gte("created_at", start).lt("created_at", end)]);
+    return { total: total.count ?? 0, today: today.count ?? 0, error: Boolean(total.error || today.error) };
+  }));
 
   return {
-    total: totalResult.count ?? 0,
-    today: todayResult.count ?? 0,
-    error: Boolean(totalResult.error || todayResult.error),
+    total: (totalResult.count ?? 0) + assignmentCounts.reduce((sum, item) => sum + item.total, 0),
+    today: (todayResult.count ?? 0) + assignmentCounts.reduce((sum, item) => sum + item.today, 0),
+    error: Boolean(totalResult.error || todayResult.error || assignmentsResult.error || assignmentCounts.some((item) => item.error)),
   };
 }
 
@@ -33,7 +45,8 @@ async function getOwnPhotoSubmissionSummaries(userId: string, campId: string) {
     .select("course_id, version")
     .eq("user_id", userId)
     .eq("camp_id", campId)
-    .is("assignment_submission_id", null);
+    .is("assignment_submission_id", null)
+    .is("deleted_at", null);
   return {
     submissions: (data ?? []).map((row) => ({ courseId: row.course_id, version: row.version })),
     error: Boolean(error),
@@ -46,7 +59,9 @@ async function getOwnRecordingSubmissionSummaries(userId: string, campId: string
     .from("student_submissions")
     .select("id, course_id, version")
     .eq("user_id", userId)
-    .eq("camp_id", campId);
+    .eq("camp_id", campId)
+    .is("assignment_submission_id", null)
+    .is("deleted_at", null);
   return {
     submissions: (data ?? []).map((row) => ({
       id: row.id,
@@ -61,9 +76,10 @@ async function getOwnUnifiedAssignmentSummaries(userId: string, campId: string) 
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("student_assignment_submissions")
-    .select("id, course_id, version, has_recording, photo_count")
+    .select("id, course_id, version, has_recording, photo_count, text_content")
     .eq("user_id", userId)
-    .eq("camp_id", campId);
+    .eq("camp_id", campId)
+    .is("deleted_at", null);
   return {
     assignments: (data ?? []).map((row) => ({
       assignmentId: row.id,
@@ -71,6 +87,7 @@ async function getOwnUnifiedAssignmentSummaries(userId: string, campId: string) 
       version: row.version,
       hasRecording: row.has_recording,
       photoCount: row.photo_count,
+      hasText: Boolean(row.text_content?.trim()),
     })),
     error: Boolean(error),
   };
@@ -93,15 +110,14 @@ export async function getStudentCampProgress(userId: string) {
     ];
   const stats = buildStudentCampStats({
     courses: courseResult.courses,
-    recordingSubmissions: submissionResult.submissions.filter((submission) => (
-      !unifiedResult.assignments.some((assignment) => assignment.assignmentId === submission.id)
-    )),
+    recordingSubmissions: submissionResult.submissions,
     photoSubmissions: photoSubmissionResult.submissions,
     unifiedAssignments: unifiedResult.assignments.map((assignment) => ({
       courseId: assignment.courseId,
       version: assignment.version,
       hasRecording: assignment.hasRecording,
       photoCount: assignment.photoCount,
+      hasText: assignment.hasText,
     })),
   });
 

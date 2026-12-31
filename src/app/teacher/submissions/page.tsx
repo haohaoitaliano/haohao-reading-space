@@ -40,7 +40,6 @@ export default async function TeacherUsersPage({ searchParams }: {
   const work = selectedUser && selectedCampId && workExpanded
     ? await getAdminUserAssignments(selectedUser.id, selectedCampId)
     : null;
-  const unifiedById = new Map(work?.unified.assignments.map((item) => [item.assignmentId, item]) ?? []);
 
   return <main className="app-shell"><section className="screen with-top">
     <Header backHref="/teacher" subtitle="查找学员、查看所属训练营与作业" title="用户管理" />
@@ -63,8 +62,8 @@ export default async function TeacherUsersPage({ searchParams }: {
           <WorkRecordsSection count={assignmentCount.count} countError={assignmentCount.error} expanded={workExpanded} loadFailed={Boolean(work && (work.recordings.error || work.legacyPhotos.error || work.unified.error))}>
           {work ? <><h2>{campOptions.get(selectedCampId) ?? "训练营"}作业</h2>
             {work.legacyPhotos.submissions.map((item) => <PhotoSubmissionCard key={item.id} submission={item} />)}
-            {work.recordings.submissions.map((item) => { const unified = unifiedById.get(item.id); return <CloudSubmissionCard assignmentId={unified?.assignmentId} key={item.id} photos={unified?.photos} showInteractions submission={unified ? { ...item, version: unified.version, createdAt: unified.createdAt } : item} />; })}
-            {work.unified.assignments.filter((item) => !item.hasRecording).map((item) => <CloudSubmissionCard assignmentId={item.assignmentId} key={item.assignmentId} photos={item.photos} showInteractions submission={{ id: item.assignmentId, courseId: item.courseId, dayNumber: item.dayNumber, courseTitle: item.courseTitle, studentName: item.studentName, identityLabel: item.identityLabel, durationSeconds: 0, targetDurationSeconds: null, visibility: item.visibility, version: item.version, createdAt: item.createdAt, audioUrl: "", encouragementCount: 0, hasEncouraged: false, commentCount: item.commentCount, comments: [] }} />)}
+            {work.recordings.submissions.map((item) => <CloudSubmissionCard key={item.id} showInteractions submission={item} />)}
+            {work.unified.assignments.map((item) => <CloudSubmissionCard assignmentId={item.assignmentId} editedAt={item.editedAt} key={item.assignmentId} photos={item.photos} recordings={item.recordings} showInteractions submission={{ id: item.assignmentId, courseId: item.courseId, dayNumber: item.dayNumber, courseTitle: item.courseTitle, studentName: item.studentName, identityLabel: item.identityLabel, durationSeconds: 0, targetDurationSeconds: null, visibility: item.visibility, version: item.version, createdAt: item.createdAt, audioUrl: "", encouragementCount: item.encouragementCount, hasEncouraged: false, commentCount: item.commentCount, comments: [] }} text={item.text} />)}
             {!work.recordings.error && !work.legacyPhotos.error && !work.unified.error && work.recordings.submissions.length === 0 && work.legacyPhotos.submissions.length === 0 && work.unified.assignments.length === 0 ? <p className="notice">该用户在此训练营尚未提交作业。</p> : null}
           </> : null}
           </WorkRecordsSection>

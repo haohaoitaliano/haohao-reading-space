@@ -42,6 +42,10 @@ function toEditorInput(course: CloudCourseDetail): CourseEditorInput {
     targetDurationSeconds: course.targetDurationSeconds,
     recordingAssignmentRequired: course.recordingAssignmentRequired,
     photoAssignmentRequired: course.photoAssignmentRequired,
+    writtenRequirement: course.writtenRequirement,
+    noCheckinRequired: course.noCheckinRequired,
+    previousRecordingAssignmentRequired: course.previousRecordingAssignmentRequired,
+    previousPhotoAssignmentRequired: course.previousPhotoAssignmentRequired,
     readAlongPdfId: course.readAlongPdfId,
     vocabulary: course.vocabulary.map((item) => ({ ...item })),
   };
@@ -96,6 +100,23 @@ export function TeacherCourseEditor({
 
   function updateField<K extends keyof CourseEditorInput>(field: K, value: CourseEditorInput[K]) {
     setCourse((current) => ({ ...current, [field]: value }));
+    setMessage("");
+  }
+
+  function setNoCheckinRequired(checked: boolean) {
+    setCourse((current) => checked ? {
+      ...current,
+      noCheckinRequired: true,
+      previousRecordingAssignmentRequired: current.recordingAssignmentRequired,
+      previousPhotoAssignmentRequired: current.photoAssignmentRequired,
+      recordingAssignmentRequired: false,
+      photoAssignmentRequired: false,
+    } : {
+      ...current,
+      noCheckinRequired: false,
+      recordingAssignmentRequired: current.previousRecordingAssignmentRequired,
+      photoAssignmentRequired: current.previousPhotoAssignmentRequired,
+    });
     setMessage("");
   }
 
@@ -498,19 +519,10 @@ export function TeacherCourseEditor({
         <label className="field">阅读后的感想意大利语引导语
           <textarea onChange={(event) => updateField("reflectionPromptIt", event.target.value)} rows={4} value={course.reflectionPromptIt} />
         </label>
-        <label className="field">最大录音时长（秒）
-          <input
-            min={1}
-            onChange={(event) => updateField("maxDurationSeconds", Number(event.target.value))}
-            step={1}
-            type="number"
-            value={course.maxDurationSeconds}
-          />
-          <small>达到这个时长时，网页录音会自动停止。现有课程默认为 120 秒。</small>
-        </label>
+        <p className="notice">录音统一为每节课最多 3 段，每段最长 5 分钟。</p>
         <label className="field">目标时长（秒，可选）
           <input
-            max={course.maxDurationSeconds}
+            max={300}
             min={1}
             onChange={(event) => updateField(
               "targetDurationSeconds",
@@ -524,16 +536,29 @@ export function TeacherCourseEditor({
           <small>这是准确、清晰、自然表达下的挑战目标，不是提交限制。</small>
         </label>
         <fieldset className="assignment-options">
+          <label>
+            <input checked={course.noCheckinRequired} onChange={(event) => setNoCheckinRequired(event.target.checked)} type="checkbox" />
+            无需打卡（不计入学习完成率）
+          </label>
+        </fieldset>
+        <fieldset className="assignment-options">
           <legend>本课必交内容</legend>
           <label>
-            <input checked={course.recordingAssignmentRequired} onChange={(event) => updateField("recordingAssignmentRequired", event.target.checked)} type="checkbox" />
+            <input checked={course.recordingAssignmentRequired} disabled={course.noCheckinRequired} onChange={(event) => updateField("recordingAssignmentRequired", event.target.checked)} type="checkbox" />
             录音必交
           </label>
-          <label>
-            <input checked={course.photoAssignmentRequired} onChange={(event) => updateField("photoAssignmentRequired", event.target.checked)} type="checkbox" />
-            照片必交
+          <label className="field">书面输出 · Produzione scritta
+            <select disabled={course.noCheckinRequired} onChange={(event) => {
+              const value = event.target.value as CourseEditorInput["writtenRequirement"];
+              setCourse((current) => ({ ...current, writtenRequirement: value, photoAssignmentRequired: value !== "none" }));
+            }} value={course.writtenRequirement}>
+              <option value="photo">必须手写拍照</option>
+              <option value="text">必须打字输入</option>
+              <option value="either">手写或打字均可</option>
+              <option value="none">无需书面输出</option>
+            </select>
           </label>
-          <small>录音和照片始终都可上传；未勾选必交项时，学员可以任选、同时提交或跳过。</small>
+          <small>每节课最多 3 段录音，每段不超过 5 分钟。</small>
         </fieldset>
         <fieldset className="assignment-options">
           <legend>边读边录</legend>

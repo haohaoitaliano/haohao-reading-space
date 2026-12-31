@@ -59,6 +59,7 @@ export default async function HomePage() {
           <section className="hero">
             <p className="kicker">当前已解锁 · Giorno {today.dayNumber}</p>
             <h1>{today.italianTitle}</h1>
+            {today.noCheckinRequired ? <span className="pill muted">无需打卡</span> : null}
             <p>{today.chineseTitle}</p>
             <Link className="button" href={`/courses/${getCourseRouteId(today.dayNumber)}`}>
               进入今日阅读 <ArrowRight size={18} />

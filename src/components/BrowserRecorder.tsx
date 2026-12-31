@@ -339,7 +339,7 @@ export function BrowserRecorder({
       <div className="row assignment-panel-heading">
         <div>
           <h2 id="oral-assignment-title">口语输出</h2>
-          <p className="assignment-guidance">跟着老师的示范，大声读出来吧！可以反复练习，选择满意的一次提交。</p>
+          <p className="assignment-guidance">跟着老师的示范，大声读出来吧！试听满意后，加入本次作业。</p>
           <p className="assignment-limit">
             最大录制时长：{formatRecordingDuration(maxDurationSeconds)}
             {targetDurationSeconds ? ` · 🎯 目标：${targetDurationSeconds} 秒以内` : ""}

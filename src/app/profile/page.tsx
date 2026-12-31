@@ -46,7 +46,7 @@ export default async function ProfilePage() {
               <p style={{ margin: 0 }}>
                 {statsUnavailable
                   ? "学习统计暂时无法读取"
-                  : `已完成 ${stats.completedTasks} 个任务 · 已完成 ${stats.completedOutputs} 次输出`}
+                  : stats.openedTasks === 0 ? "暂无需打卡课程" : `已完成 ${stats.completedTasks} 个任务 · 已完成 ${stats.completedOutputs} 次输出`}
               </p>
             </div>
           </div>

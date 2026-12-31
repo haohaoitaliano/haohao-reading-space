@@ -1,6 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildAdminLearningProgress, buildLearningProgress, buildStudentCampStats, getTodayTaskStatus } from "./learning-progress.ts";
+import { buildAdminLearningProgress, buildLearningProgress, buildStudentCampStats, getTodayTaskStatus, isCourseAssignmentComplete } from "./learning-progress.ts";
+
+test("written modes accept only the teacher selected output and count one course once", () => {
+  const base = { recordingAssignmentRequired: true, photoAssignmentRequired: true };
+  assert.equal(isCourseAssignmentComplete({ ...base, writtenRequirement: "photo" }, true, false, true), false);
+  assert.equal(isCourseAssignmentComplete({ ...base, writtenRequirement: "text" }, true, true, false), false);
+  assert.equal(isCourseAssignmentComplete({ ...base, writtenRequirement: "either" }, true, false, true), true);
+  assert.equal(isCourseAssignmentComplete({ ...base, writtenRequirement: "either" }, false, true, true), false);
+  assert.equal(isCourseAssignmentComplete({ ...base, writtenRequirement: "none" }, true, false, false), true);
+
+  const stats = buildStudentCampStats({
+    courses: [{ id: "c1", dayNumber: 1, isUnlocked: true, recordingAssignmentRequired: true,
+      photoAssignmentRequired: true, writtenRequirement: "either" }],
+    recordingSubmissions: [], photoSubmissions: [],
+    unifiedAssignments: [{ courseId: "c1", version: 1, hasRecording: true, photoCount: 0, hasText: true },
+      { courseId: "c1", version: 2, hasRecording: true, photoCount: 0, hasText: true }],
+  });
+  assert.equal(stats.openedTasks, 1);
+  assert.equal(stats.completedTasks, 1);
+  assert.equal(stats.completedOutputs, 2);
+});
 
 test("missing work includes only published courses already unlocked", () => {
   const result = buildLearningProgress({
@@ -145,4 +165,41 @@ test("admin progress requires both saved recording and photo media", () => {
   });
 
   assert.deepEqual(result.students.map((student) => student.submittedCourseIds), [["combined"], [], []]);
+});
+
+test("no-check-in courses are excluded from student and teacher completion even with submissions", () => {
+  const optionalCourse = {
+    id: "holiday", dayNumber: 2, title: "假期", status: "published",
+    effectiveUnlockAt: "2026-12-01T00:00:00Z", isUnlocked: true,
+    recordingAssignmentRequired: true, photoAssignmentRequired: true,
+    legacyAssignmentEnabled: true, noCheckinRequired: true,
+  };
+  const requiredCourse = { ...optionalCourse, id: "regular", dayNumber: 1, noCheckinRequired: false };
+  const submissions = [
+    { userId: "student", courseId: "holiday", kind: "recording" },
+    { userId: "student", courseId: "holiday", kind: "photo" },
+    { userId: "student", courseId: "regular", kind: "recording" },
+    { userId: "student", courseId: "regular", kind: "photo" },
+  ];
+  const admin = buildAdminLearningProgress({
+    now: new Date("2026-12-02T00:00:00Z"), members: [{ userId: "student", displayName: "学生" }],
+    courses: [requiredCourse, optionalCourse], submissions,
+  });
+  assert.deepEqual(admin.courses.map((course) => course.id), ["regular"]);
+  assert.deepEqual(admin.students[0].submittedCourseIds, ["regular"]);
+
+  const missing = buildLearningProgress({
+    now: new Date("2026-12-02T00:00:00Z"), members: [{ userId: "another", displayName: "另一位学生" }],
+    courses: [requiredCourse, optionalCourse], submissions: [],
+  });
+  assert.deepEqual(missing[0].missingCourses.map((course) => course.id), ["regular"]);
+
+  const student = buildStudentCampStats({
+    courses: [requiredCourse, optionalCourse],
+    recordingSubmissions: [{ courseId: "holiday", version: 1 }, { courseId: "regular", version: 1 }],
+    photoSubmissions: [{ courseId: "holiday", version: 1 }, { courseId: "regular", version: 1 }],
+  });
+  assert.equal(student.openedTasks, 1);
+  assert.equal(student.completedTasks, 1);
+  assert.equal(student.completionPercent, 100);
 });

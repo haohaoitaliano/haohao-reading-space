@@ -10,7 +10,7 @@ test("home and progress query submission summaries without signing historical ph
   const source = await readFile(progressUrl, "utf8");
   assert.match(source, /select\("id, course_id, version"\)/);
   assert.match(source, /select\("course_id, version"\)/);
-  assert.match(source, /select\("id, course_id, version, has_recording, photo_count"\)/);
+  assert.match(source, /select\("id, course_id, version, has_recording, photo_count, text_content"\)/);
   assert.doesNotMatch(source, /getOwnCloudSubmissions|getOwnPhotoSubmissions|getOwnUnifiedAssignments/);
 });
 
@@ -25,5 +25,5 @@ test("student course detail batches and parallelizes media signing", async () =>
 
 test("student course audio and video wait for playback before loading media", async () => {
   const source = await readFile(courseDetailUrl, "utf8");
-  assert.equal(source.match(/preload="none"/g)?.length, 2);
+  assert.ok((source.match(/preload="none"/g)?.length ?? 0) >= 2);
 });

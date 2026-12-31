@@ -55,6 +55,8 @@ export async function getCampCirclePage(
     .eq("camp_id", campId)
     .or(`visibility.eq.public,user_id.eq.${currentUserId}`)
     .is("assignment_submission_id", null)
+    .eq("is_active", true)
+    .is("deleted_at", null)
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(candidateLimit);
@@ -62,6 +64,7 @@ export async function getCampCirclePage(
     .from("student_assignment_submissions")
     .select("id, created_at")
     .eq("camp_id", campId)
+    .is("deleted_at", null)
     .or(`visibility.eq.public,user_id.eq.${currentUserId}`)
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
@@ -133,8 +136,8 @@ export async function getCampCirclePage(
         createdAt: assignment.createdAt,
         audioUrl: "",
         isOwn: assignment.isOwn,
-        encouragementCount: 0,
-        hasEncouraged: false,
+        encouragementCount: assignment.encouragementCount,
+        hasEncouraged: assignment.hasEncouraged,
         commentCount: assignment.commentCount,
         comments: [],
       },
@@ -196,8 +199,8 @@ export async function getCampCircleCard(
         createdAt: assignment.createdAt,
         audioUrl: "",
         isOwn: assignment.isOwn,
-        encouragementCount: 0,
-        hasEncouraged: false,
+        encouragementCount: assignment.encouragementCount,
+        hasEncouraged: assignment.hasEncouraged,
         commentCount: assignment.commentCount,
         comments: [],
       },

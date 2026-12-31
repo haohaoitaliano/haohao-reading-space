@@ -226,24 +226,96 @@ function CoursePdfReader({ pdf }: { pdf: CloudCoursePdf }) {
   );
 }
 
+function SavedRecordingPreview({ id }: { id: string }) {
+  const [url, setUrl] = useState("");
+  const [message, setMessage] = useState("正在准备试听…");
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    async function load() {
+      try {
+        const response = await fetch(`/api/student/submissions/${id}/audio`, { cache: "no-store" });
+        const result = await response.json() as { url?: string; retryAfterSeconds?: number };
+        if (!active) return;
+        if (response.status === 202) timer = setTimeout(() => void load(), Math.max(1000, (result.retryAfterSeconds ?? 3) * 1000));
+        else if (response.ok && result.url) setUrl(result.url);
+        else setMessage("录音暂时无法试听。可保留原录音并稍后重试。");
+      } catch { if (active) setMessage("录音暂时无法试听。可保留原录音并稍后重试。"); }
+    }
+    void load();
+    return () => { active = false; if (timer) clearTimeout(timer); };
+  }, [id]);
+  return url ? <audio controls preload="none" src={url} /> : <p className="notice">{message}</p>;
+}
+
 type StudentCourseDetailProps = {
   course: CloudCourseDetail;
+  editAssignmentId?: string;
   latestSubmission: StudentCourseSubmissionSummary | null;
   latestPhotoSubmission: { version: number; createdAt: string } | null;
   photoSubmissions: CloudPhotoSubmission[];
 };
 
-export function StudentCourseDetail({ course, latestSubmission, photoSubmissions }: StudentCourseDetailProps) {
+type SavedRecording = { id: string; durationSeconds: number };
+type SavedPhoto = { id: string; url: string };
+type DraftRecording = { id: string; recording: PreparedRecording; previewUrl: string };
+
+export function StudentCourseDetail({ course, editAssignmentId, latestSubmission, photoSubmissions }: StudentCourseDetailProps) {
+  const router = useRouter();
   const [preparedRecording, setPreparedRecording] = useState<PreparedRecording | null>(null);
+  const [recordings, setRecordings] = useState<DraftRecording[]>([]);
+  const [savedRecordings, setSavedRecordings] = useState<SavedRecording[]>([]);
+  const [savedPhotos, setSavedPhotos] = useState<SavedPhoto[]>([]);
+  const [typedText, setTypedText] = useState("");
+  const [recorderKey, setRecorderKey] = useState(0);
+  const [editLoading, setEditLoading] = useState(Boolean(editAssignmentId));
+  const [editError, setEditError] = useState("");
   const [preparedPhotos, setPreparedPhotos] = useState<PreparedPhoto[]>([]);
   const [submissionState, setSubmissionState] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [submissionMessage, setSubmissionMessage] = useState("");
   const [uploadProgress, setUploadProgress] = useState(0);
-  const assignmentIdRef = useRef("");
+  const assignmentIdRef = useRef(editAssignmentId ?? "");
+  const editTokenRef = useRef("");
+  const recordingUrlsRef = useRef<string[]>([]);
   const submissionInFlightRef = useRef(false);
   const hasReflection = Boolean(
     course.reflectionPromptZh.trim() || course.reflectionPromptIt.trim(),
   );
+  useEffect(() => {
+    recordingUrlsRef.current = recordings.map((item) => item.previewUrl);
+  }, [recordings]);
+  useEffect(() => () => recordingUrlsRef.current.forEach((url) => URL.revokeObjectURL(url)), []);
+  useEffect(() => {
+    if (!editAssignmentId) return;
+    let active = true;
+    void fetch(`/api/student/assignment-submissions/${editAssignmentId}`, { cache: "no-store" })
+      .then(async (response) => {
+        const data = await response.json() as { success?: boolean; courseId?: string; text?: string; recordings?: SavedRecording[]; photos?: SavedPhoto[]; message?: string };
+        if (!response.ok || !data.success || data.courseId !== course.id) throw new Error(data.message || "原作业不存在或不属于本课。");
+        if (!active) return;
+        setSavedRecordings(data.recordings ?? []);
+        setSavedPhotos(data.photos ?? []);
+        setTypedText(data.text ?? "");
+      }).catch((error) => { if (active) setEditError(error instanceof Error ? error.message : "无法读取原作业。"); })
+      .finally(() => { if (active) setEditLoading(false); });
+    return () => { active = false; };
+  }, [course.id, editAssignmentId]);
+
+  function addRecording() {
+    if (!preparedRecording || savedRecordings.length + recordings.length >= 3) return;
+    const previewUrl = URL.createObjectURL(preparedRecording.blob);
+    setRecordings((current) => [...current, { id: crypto.randomUUID(), recording: preparedRecording, previewUrl }]);
+    setPreparedRecording(null);
+    setRecorderKey((value) => value + 1);
+  }
+
+  function removeDraftRecording(id: string) {
+    setRecordings((current) => {
+      const removed = current.find((item) => item.id === id);
+      if (removed) URL.revokeObjectURL(removed.previewUrl);
+      return current.filter((item) => item.id !== id);
+    });
+  }
   const handleRecordingPrepared = useCallback((recording: PreparedRecording | null) => {
     setPreparedRecording(recording);
     setSubmissionState((state) => state === "success" ? state : "idle");
@@ -255,48 +327,43 @@ export function StudentCourseDetail({ course, latestSubmission, photoSubmissions
     setSubmissionMessage("");
   }, []);
   const allRequiredMaterialsReady = useMemo(() => (
-    (!course.recordingAssignmentRequired || Boolean(preparedRecording))
-    && (!course.photoAssignmentRequired || preparedPhotos.length > 0)
-  ), [course.photoAssignmentRequired, course.recordingAssignmentRequired, preparedPhotos.length, preparedRecording]);
-  const hasPreparedMaterial = Boolean(preparedRecording) || preparedPhotos.length > 0;
-  const canSubmit = allRequiredMaterialsReady && hasPreparedMaterial;
+    (course.noCheckinRequired || !course.recordingAssignmentRequired || savedRecordings.length + recordings.length > 0)
+    && (course.noCheckinRequired || course.writtenRequirement !== "photo" || !course.photoAssignmentRequired || preparedPhotos.length + savedPhotos.length > 0)
+    && (course.noCheckinRequired || course.writtenRequirement !== "text" || Boolean(typedText.trim()))
+    && (course.noCheckinRequired || course.writtenRequirement !== "either" || !course.photoAssignmentRequired || preparedPhotos.length + savedPhotos.length > 0 || Boolean(typedText.trim()))
+  ), [course.noCheckinRequired, course.photoAssignmentRequired, course.recordingAssignmentRequired, course.writtenRequirement, preparedPhotos.length, recordings.length, savedPhotos.length, savedRecordings.length, typedText]);
+  const hasPreparedMaterial = recordings.length + savedRecordings.length + preparedPhotos.length + savedPhotos.length > 0 || Boolean(typedText.trim());
+  const canSubmit = !editLoading && !editError && !preparedRecording && allRequiredMaterialsReady && hasPreparedMaterial;
 
   async function submitAssignment() {
     if (!canSubmit || submissionState === "submitting" || submissionInFlightRef.current) return;
     submissionInFlightRef.current = true;
     if (!assignmentIdRef.current) assignmentIdRef.current = crypto.randomUUID();
-    let audioFile: Blob | null = null;
-    let audioInfo: {
-      fileName: string;
-      mimeType: string;
-      size: number;
-      source: PreparedRecording["source"];
-      durationSeconds: number;
-    } | null = null;
-    if (preparedRecording) {
-      const mimeType = getDirectStudentRecordingMimeType(preparedRecording.mimeType, preparedRecording.source);
+    if (!editTokenRef.current) editTokenRef.current = crypto.randomUUID();
+    const audioFiles = recordings.map((item) => {
+      const mimeType = getDirectStudentRecordingMimeType(item.recording.mimeType, item.recording.source);
       const extension = mimeType.includes("mpeg") ? "mp3"
         : mimeType.includes("wav") ? "wav"
           : mimeType.includes("mp4") ? "m4a"
             : mimeType.includes("ogg") ? "ogg" : "webm";
-      audioFile = new Blob([preparedRecording.blob], { type: mimeType });
-      audioInfo = {
-        fileName: `recording.${extension}`,
-        mimeType,
-        size: audioFile.size,
-        source: preparedRecording.source,
-        durationSeconds: preparedRecording.durationSeconds,
-      };
-    }
+      const file = new Blob([item.recording.blob], { type: mimeType });
+      return { file, info: { id: item.id, fileName: `recording.${extension}`, mimeType, size: file.size,
+        source: item.recording.source, durationSeconds: item.recording.durationSeconds } };
+    });
     const requestBody = {
       assignmentId: assignmentIdRef.current,
-      audio: audioInfo,
+      editToken: editTokenRef.current,
+      editing: Boolean(editAssignmentId),
+      text: typedText,
+      recordings: audioFiles.map((item) => item.info),
+      retainedRecordings: savedRecordings.map((item, index) => ({ id: item.id, position: index + 1 })),
       photos: preparedPhotos.map((photo) => ({
         id: photo.id,
         fileName: photo.file.name,
         mimeType: photo.file.type,
         size: photo.file.size,
       })),
+      retainedPhotos: savedPhotos.map((item, index) => ({ id: item.id, position: index + 1 })),
     };
 
     setSubmissionState("submitting");
@@ -311,7 +378,7 @@ export function StudentCourseDetail({ course, latestSubmission, photoSubmissions
       const prepared = await readJsonResponse<{
         success: boolean;
         completed: boolean;
-        audio?: DirectUploadTicket | null;
+        recordings?: DirectUploadTicket[];
         photos?: DirectUploadTicket[];
       }>(prepareResponse, prepareResponse.status === 413
         ? "作业材料超过 Vercel 请求限制，请刷新页面后重试。"
@@ -324,18 +391,19 @@ export function StudentCourseDetail({ course, latestSubmission, photoSubmissions
       }
 
       const photoTickets = prepared.photos ?? [];
-      if (Boolean(audioFile) !== Boolean(prepared.audio) || photoTickets.length !== preparedPhotos.length) {
+      const audioTickets = prepared.recordings ?? [];
+      if (audioTickets.length !== audioFiles.length || photoTickets.length !== preparedPhotos.length) {
         throw new Error("上传授权与作业材料不一致，请直接重试。");
       }
-      const totalFiles = (audioFile && prepared.audio ? 1 : 0) + photoTickets.length;
+      const totalFiles = audioFiles.length + photoTickets.length;
       let completedFiles = 0;
       const markFileComplete = () => {
         completedFiles += 1;
         setUploadProgress(Math.round((completedFiles / Math.max(1, totalFiles)) * 85));
       };
-      if (audioFile && prepared.audio) {
-        setSubmissionMessage("正在上传录音…");
-        await uploadFileDirectly({ file: audioFile, ticket: prepared.audio, failureLabel: "录音" });
+      for (const [index, ticket] of audioTickets.entries()) {
+        setSubmissionMessage(`正在上传第 ${index + 1} 段录音…`);
+        await uploadFileDirectly({ file: audioFiles[index].file, ticket, failureLabel: `第 ${index + 1} 段录音` });
         markFileComplete();
       }
       for (const [index, ticket] of photoTickets.entries()) {
@@ -362,6 +430,7 @@ export function StudentCourseDetail({ course, latestSubmission, photoSubmissions
       setUploadProgress(100);
       setSubmissionState("success");
       setSubmissionMessage("");
+      router.refresh();
     } catch (submissionError) {
       try {
         await fetch(`/api/student/courses/${course.id}/assignment-submissions`, {
@@ -374,7 +443,7 @@ export function StudentCourseDetail({ course, latestSubmission, photoSubmissions
       }
       setSubmissionState("error");
       const message = submissionError instanceof Error ? submissionError.message : "提交失败，请直接重试。";
-      setSubmissionMessage(`${message} 录音和照片仍保留在本页。`);
+      setSubmissionMessage(`${message} 文字、录音和照片仍保留在本页。`);
     } finally {
       submissionInFlightRef.current = false;
     }
@@ -387,6 +456,7 @@ export function StudentCourseDetail({ course, latestSubmission, photoSubmissions
         <section className="hero">
           <p className="kicker">每日课程</p>
           <h1>{course.italianTitle}</h1>
+          {course.noCheckinRequired ? <span className="pill muted">无需打卡</span> : null}
           <p>{course.description}</p>
         </section>
 
@@ -450,30 +520,53 @@ export function StudentCourseDetail({ course, latestSubmission, photoSubmissions
             <p>读一读，写一写，不用担心不够完美。</p>
           </section>
 
-          <BrowserRecorder
-            latestSubmission={latestSubmission}
-            maxDurationSeconds={STUDENT_RECORDING_MAX_SECONDS}
-            onPreparedChange={handleRecordingPrepared}
-            readAlongPdf={course.pdfs.find((pdf) => pdf.id === course.readAlongPdfId)}
-            targetDurationSeconds={course.targetDurationSeconds}
-          />
+          {editAssignmentId ? <p className="notice" role="status">{editLoading ? "正在读取原作业…" : editError || "正在编辑原作业；保存后作业 ID、提交时间和互动记录保持不变。"}</p> : null}
+          {editError ? <button className="button secondary full" onClick={() => window.location.reload()} type="button">重新读取原作业</button> : null}
+          <p className="notice">最多录制3段，每段不超过5分钟。</p>
+          {[...savedRecordings.map((item, index) => ({ id: item.id, duration: item.durationSeconds, url: "", saved: true, index })),
+            ...recordings.map((item, index) => ({ id: item.id, duration: item.recording.durationSeconds, url: item.previewUrl, saved: false, index: savedRecordings.length + index }))]
+            .map((item) => <div className="quiet-card stack" key={item.id}>
+              <strong>第 {item.index + 1} 段 · {Math.round(item.duration)} 秒</strong>
+              {item.saved ? <SavedRecordingPreview id={item.id} /> : <audio controls preload="metadata" src={item.url} />}
+              <button className="button ghost" onClick={() => item.saved
+                ? setSavedRecordings((current) => current.filter((recording) => recording.id !== item.id))
+                : removeDraftRecording(item.id)} type="button">删除这段</button>
+            </div>)}
+          {savedRecordings.length + recordings.length < 3 ? <>
+            <BrowserRecorder
+              key={recorderKey}
+              latestSubmission={latestSubmission}
+              maxDurationSeconds={STUDENT_RECORDING_MAX_SECONDS}
+              onPreparedChange={handleRecordingPrepared}
+              readAlongPdf={course.pdfs.find((pdf) => pdf.id === course.readAlongPdfId)}
+              targetDurationSeconds={course.targetDurationSeconds}
+            />
+            {preparedRecording ? <button className="button full" onClick={addRecording} type="button">加入第 {savedRecordings.length + recordings.length + 1} 段录音</button> : null}
+          </> : <p className="success-notice">已达到 3 段上限；删除一段后可重新录制。</p>}
 
-          <PhotoAssignmentUploader onPreparedChange={handlePhotosPrepared} />
+          <PhotoAssignmentUploader maxCount={3 - savedPhotos.length} onPreparedChange={handlePhotosPrepared} />
+          {savedPhotos.length ? <div className="quiet-card stack"><strong>已提交照片</strong>{savedPhotos.map((photo) => <div key={photo.id}>
+            {photo.url ? <img alt="已提交的书面作业照片" src={photo.url} style={{ maxWidth: "100%", maxHeight: 240 }} /> : null} {/* eslint-disable-line @next/next/no-img-element */}
+            <button className="button ghost" onClick={() => setSavedPhotos((current) => current.filter((item) => item.id !== photo.id))} type="button">删除这张</button>
+          </div>)}</div> : null}
+          <label className="quiet-card field">打字输入
+            <textarea lang="it" maxLength={10000} onChange={(event) => setTypedText(event.target.value)} placeholder="在这里输入意大利语，可以换行。" rows={6} value={typedText} />
+          </label>
 
           <section className="quiet-card stack" aria-label="提交作业">
               <div>
                 <p className="kicker">提交前确认</p>
                 <h2 style={{ marginBottom: 4 }}>本次作业</h2>
               </div>
-              <p className={preparedRecording ? "success-notice" : "notice"} style={{ margin: 0 }}>
-                {preparedRecording
-                  ? `✓ 录音已准备 · ${Math.round(preparedRecording.durationSeconds)} 秒`
+              <p className={recordings.length + savedRecordings.length ? "success-notice" : "notice"} style={{ margin: 0 }}>
+                {recordings.length + savedRecordings.length
+                  ? `✓ 已准备 ${recordings.length + savedRecordings.length} 段录音`
                   : course.recordingAssignmentRequired ? "缺少必交录音，请先完成录音并试听。" : "录音可选。"}
               </p>
-              <p className={preparedPhotos.length ? "success-notice" : "notice"} style={{ margin: 0 }}>
-                {preparedPhotos.length
-                  ? `✓ 已选择 ${preparedPhotos.length} 张照片`
-                  : course.photoAssignmentRequired ? "缺少必交照片，请先选择 1–3 张照片。" : "照片可选。"}
+              <p className={preparedPhotos.length + savedPhotos.length || typedText.trim() ? "success-notice" : "notice"} style={{ margin: 0 }}>
+                {preparedPhotos.length + savedPhotos.length || typedText.trim()
+                  ? `✓ 书面输出已准备 · ${preparedPhotos.length + savedPhotos.length} 张照片${typedText.trim() ? "、打字内容" : ""}`
+                  : course.photoAssignmentRequired || course.writtenRequirement === "text" ? "缺少必交书面输出。" : "书面输出可选。"}
               </p>
               {allRequiredMaterialsReady && hasPreparedMaterial ? <p className="success-notice" style={{ margin: 0 }}>✓ 所有必交内容已准备完成</p> : null}
               <p className="notice" style={{ margin: 0 }}>提交后，作业会向同一训练营的活跃成员公开。</p>
@@ -485,7 +578,7 @@ export function StudentCourseDetail({ course, latestSubmission, photoSubmissions
                 </div>
               ) : (
                 <button className="button full" disabled={!canSubmit || submissionState === "submitting"} onClick={submitAssignment} type="button">
-                  <Send size={18} />{submissionState === "submitting" ? `正在提交${uploadProgress ? ` · ${uploadProgress}%` : "…"}` : submissionState === "error" ? "重试提交作业" : "提交作业"}
+                  <Send size={18} />{submissionState === "submitting" ? `正在提交${uploadProgress ? ` · ${uploadProgress}%` : "…"}` : submissionState === "error" ? "重试提交作业" : editAssignmentId ? "保存编辑" : "提交作业"}
                 </button>
               )}
               {submissionMessage ? <p className="notice" role="alert">{submissionMessage}</p> : null}

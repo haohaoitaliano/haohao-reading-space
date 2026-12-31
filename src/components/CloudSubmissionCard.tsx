@@ -2,6 +2,7 @@
 
 import { LockKeyhole, RefreshCw, Trash2, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { CloudSubmission } from "@/lib/cloud-submission-data";
 import type { CloudPhotoSubmission } from "@/lib/photo-submission-data";
@@ -20,6 +21,38 @@ function formatSubmittedAt(value: string) {
   }).format(new Date(value));
 }
 
+function AssignmentRecordingPlayer({ id, label, enabled }: { id: string; label: string; enabled: boolean }) {
+  const [url, setUrl] = useState("");
+  const [status, setStatus] = useState("正在准备播放器…");
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    async function load() {
+      try {
+        const response = await fetch(`/api/student/submissions/${id}/audio`, { cache: "no-store" });
+        const result = await response.json() as { url?: string; retryAfterSeconds?: number };
+        if (!active) return;
+        if (response.status === 202) {
+          setStatus("正在处理录音…");
+          timer = setTimeout(() => void load(), Math.max(1000, (result.retryAfterSeconds ?? 3) * 1000));
+        } else if (response.ok && result.url) {
+          setUrl(result.url);
+          setStatus("");
+        } else setStatus("录音暂时无法播放，请重试。");
+      } catch { if (active) setStatus("录音暂时无法播放，请重试。"); }
+    }
+    void load();
+    return () => { active = false; if (timer) clearTimeout(timer); };
+  }, [enabled, id, retry]);
+  return <div className="stack" style={{ marginTop: 8 }}>
+    <strong>{label}</strong>
+    {url ? <audio controls onError={() => { setUrl(""); setStatus("录音暂时无法播放，请重试。"); }} preload="none" src={url} /> : <p className="notice" role="status">{status}</p>}
+    {!url && status.includes("重试") ? <button className="button ghost" onClick={() => setRetry((value) => value + 1)} type="button">重新获取</button> : null}
+  </div>;
+}
+
 export function CloudSubmissionCard({
   submission,
   manageable = false,
@@ -27,6 +60,9 @@ export function CloudSubmissionCard({
   assignmentId,
   focusCommentId,
   photos = [],
+  recordings,
+  text = "",
+  editedAt = null,
 }: {
   submission: CloudSubmission;
   manageable?: boolean;
@@ -34,9 +70,13 @@ export function CloudSubmissionCard({
   assignmentId?: string;
   focusCommentId?: string;
   photos?: CloudPhotoSubmission["photos"];
+  recordings?: Array<{ id: string; durationSeconds: number; position: number }>;
+  text?: string;
+  editedAt?: string | null;
 }) {
   const router = useRouter();
-  const hasAudio = Boolean(submission.audioUrl);
+  const hasAudio = !recordings && Boolean(submission.audioUrl);
+  const hasPlayableAudio = hasAudio || Boolean(recordings?.length);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [audioUrl, setAudioUrl] = useState("");
@@ -51,7 +91,7 @@ export function CloudSubmissionCard({
   const isPublic = submission.visibility === "public";
 
   useEffect(() => {
-    if (!hasAudio || shouldLoadAudio) return;
+    if (!hasPlayableAudio || shouldLoadAudio) return;
     const card = cardRef.current;
     if (!card || typeof IntersectionObserver === "undefined") {
       setShouldLoadAudio(true);
@@ -64,7 +104,7 @@ export function CloudSubmissionCard({
     }, { rootMargin: "500px 0px" });
     observer.observe(card);
     return () => observer.disconnect();
-  }, [hasAudio, shouldLoadAudio]);
+  }, [hasPlayableAudio, shouldLoadAudio]);
 
   useEffect(() => {
     if (!hasAudio || !shouldLoadAudio) return;
@@ -141,7 +181,7 @@ export function CloudSubmissionCard({
 
   async function deleteSubmission() {
     if (!window.confirm(
-      "确定删除这次提交吗？\n删除后，这次录音和提交记录将无法恢复。\n删除此次提交后，与它相关的评论和鼓励也会一并删除。",
+      "确定删除这份作业吗？\n删除后将从作业圈和学习进度中移除，可以重新提交。",
     )) return;
     setBusy(true);
     setMessage("");
@@ -169,6 +209,7 @@ export function CloudSubmissionCard({
           </p>
           <p className="submission-meta">
             第 {submission.version} 次提交 · {formatSubmittedAt(submission.createdAt)}
+            {editedAt ? " · 已编辑" : ""}
             {hasAudio ? ` · ${Math.round(submission.durationSeconds)} 秒` : ""}
             {hasAudio && submission.targetDurationSeconds && submission.durationSeconds <= submission.targetDurationSeconds ? " 🎯" : ""}
           </p>
@@ -186,6 +227,8 @@ export function CloudSubmissionCard({
           >
             当前浏览器不支持音频播放。
           </audio> : null}
+          {recordings?.map((recording, index) => <AssignmentRecordingPlayer enabled={shouldLoadAudio} id={recording.id} key={recording.id} label={`第 ${index + 1} 段录音 · ${Math.round(recording.durationSeconds)} 秒`} />)}
+          {text ? <p className="italian-text" lang="it" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{text}</p> : null}
           {hasAudio && audioProcessing ? (
             <p className="submission-audio-status" role="status">正在处理录音…完成后会自动显示播放器。</p>
           ) : audioLoading && !audioUrl ? (
@@ -213,14 +256,17 @@ export function CloudSubmissionCard({
               {isPublic ? <Users size={13} /> : <LockKeyhole size={13} />}
               {isPublic ? "训练营内公开" : "仅老师可见"}
             </span>
-            {hasAudio ? <span style={{ color: "var(--muted)", fontSize: 13 }}>
+            {recordings ? <span style={{ color: "var(--muted)", fontSize: 13 }}>{recordings.length} 段录音 · {photos.length} 张照片</span> : hasAudio ? <span style={{ color: "var(--muted)", fontSize: 13 }}>
               {formatRecordingDuration(submission.durationSeconds)}
             </span> : <span style={{ color: "var(--muted)", fontSize: 13 }}>{photos.length} 张照片</span>}
           </div>
           {manageable ? (
-            <button className="button ghost full" disabled={busy} onClick={() => void deleteSubmission()} style={{ marginTop: 10 }} type="button">
-              <Trash2 size={17} />删除此次提交
-            </button>
+            <div className="stack" style={{ marginTop: 10 }}>
+              {assignmentId ? <Link className="button secondary full" href={`/courses/giorno-${submission.dayNumber}?edit=${encodeURIComponent(assignmentId)}`}>编辑作业</Link> : null}
+              <button className="button ghost full" disabled={busy} onClick={() => void deleteSubmission()} type="button">
+                <Trash2 size={17} />删除作业
+              </button>
+            </div>
           ) : null}
           {showInteractions ? <SubmissionInteractions focusCommentId={focusCommentId} showEncouragement={submission.isOwn !== undefined} submission={submission} /> : null}
           {message ? <p className="notice" role="status">{message}</p> : null}

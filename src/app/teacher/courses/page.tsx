@@ -78,6 +78,7 @@ export default async function TeacherCoursesPage({ searchParams }: {
                     <p className="kicker">{selectedCamp?.name} · Giorno {course.dayNumber}</p>
                     <h3>{course.italianTitle}</h3>
                     <p style={{ margin: 0 }}>{course.chineseTitle} · {formatUnlockDateTime(course.unlockAt, course.timezone)}</p>
+                    {course.noCheckinRequired ? <span className="pill muted">无需打卡</span> : null}
                   </div>
                   <span className={`pill ${course.status === "published" ? "olive" : "muted"}`}>
                     {course.status === "published" ? "已发布" : course.status === "draft" ? "草稿" : "已归档"}

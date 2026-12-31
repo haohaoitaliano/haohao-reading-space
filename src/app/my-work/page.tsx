@@ -24,7 +24,6 @@ export default async function MyWorkPage() {
       { submissions: [], error: campResult.state === "database_error" },
       { assignments: [], error: campResult.state === "database_error" },
     ];
-  const unifiedById = new Map(unifiedResult.assignments.map((assignment) => [assignment.assignmentId, assignment]));
 
   return (
     <AppFrame active="progress">
@@ -33,7 +32,7 @@ export default async function MyWorkPage() {
         <div className="hero">
           <p className="kicker">I miei compiti</p>
           <h1>历史提交</h1>
-          <p>这里展示当前训练营中仍然保留的每一次录音与照片提交。</p>
+          <p>这里展示当前训练营中仍然保留的每一份录音与书面作业。</p>
         </div>
         <div className="stack">
           {campResult.state === "no_selected_camp" ? (
@@ -48,35 +47,30 @@ export default async function MyWorkPage() {
               <Link href="/join-camp"> 输入邀请码</Link>
             </section>
           ) : null}
-          {result.submissions.map((submission) => {
-            const assignment = unifiedById.get(submission.id);
-            const displayedSubmission = assignment
-              ? { ...submission, version: assignment.version, createdAt: assignment.createdAt }
-              : submission;
-            return <section className="stack" key={submission.id}>
+          {result.submissions.map((submission) => <section className="stack" key={submission.id}>
               <CloudSubmissionCard
-                assignmentId={assignment?.assignmentId}
                 manageable
-                photos={assignment?.photos}
                 showInteractions
-                submission={displayedSubmission}
+                submission={submission}
               />
               {ENABLE_AI_FEEDBACK ? (
                 <Link className="button secondary full" href={`/ai-feedback?submissionId=${submission.id}`}>
                   <Eye size={18} />查看 AI 反馈
                 </Link>
               ) : null}
-            </section>;
-          })}
+            </section>)}
           {photoResult.submissions.map((submission) => (
             <PhotoSubmissionCard key={submission.id} manageable submission={submission} />
           ))}
-          {unifiedResult.assignments.filter((assignment) => !assignment.hasRecording).map((assignment) => (
+          {unifiedResult.assignments.map((assignment) => (
             <CloudSubmissionCard
               assignmentId={assignment.assignmentId}
               key={assignment.assignmentId}
               manageable
               photos={assignment.photos}
+              recordings={assignment.recordings}
+              text={assignment.text}
+              editedAt={assignment.editedAt}
               showInteractions
               submission={{
                 id: assignment.assignmentId,
@@ -92,8 +86,8 @@ export default async function MyWorkPage() {
                 createdAt: assignment.createdAt,
                 audioUrl: "",
                 isOwn: true,
-                encouragementCount: 0,
-                hasEncouraged: false,
+                encouragementCount: assignment.encouragementCount,
+                hasEncouraged: assignment.hasEncouraged,
                 commentCount: assignment.commentCount,
                 comments: [],
               }}

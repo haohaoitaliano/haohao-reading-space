@@ -37,7 +37,7 @@ test("course page hides optional modules that have no teacher content", async ()
   assert.doesNotMatch(detail, /暂无示范音频/);
   assert.doesNotMatch(detail, /本课没有必交内容。你可以任选录音、照片或两项一起提交，也可以直接跳过。/);
   assert.match(detail, /录音可选。/);
-  assert.match(detail, /照片可选。/);
+  assert.match(detail, /书面输出可选。/);
   assert.doesNotMatch(detail, /可直接跳过，或选择内容后提交/);
 });
 
@@ -96,7 +96,7 @@ test("photo homework accepts camera and gallery input while unified submission r
   assert.match(uploader, /STUDENT_PHOTO_MAX_COUNT/);
   assert.match(uploader, /removePhoto\(photo\.id\)/);
   assert.match(detail, /正在上传第 \$\{index \+ 1\} 张照片/);
-  assert.match(detail, /录音和照片仍保留在本页/);
+  assert.match(detail, /文字、录音和照片仍保留在本页/);
 });
 
 test("course assignments use warm beginner guidance without changing assignment capabilities", async () => {
@@ -109,18 +109,18 @@ test("course assignments use warm beginner guidance without changing assignment 
   assert.match(detail, /读一读，写一写，不用担心不够完美。/);
   assert.doesNotMatch(detail, /听完老师的示范/);
   assert.doesNotMatch(detail, /我们一步一步来/);
-  assert.match(detail, /const canSubmit = allRequiredMaterialsReady && hasPreparedMaterial/);
+  assert.match(detail, /const canSubmit = !editLoading && !editError && !preparedRecording && allRequiredMaterialsReady && hasPreparedMaterial/);
   assert.match(detail, /缺少必交录音/);
-  assert.match(detail, /缺少必交照片/);
+  assert.match(detail, /缺少必交书面输出/);
 
   assert.match(recorder, />口语输出</);
-  assert.match(recorder, /跟着老师的示范，大声读出来吧！可以反复练习，选择满意的一次提交。/);
+  assert.match(recorder, /跟着老师的示范，大声读出来吧！试听满意后，加入本次作业。/);
   assert.doesNotMatch(recorder, /主要方式 · 网页直接录音/);
   assert.doesNotMatch(recorder, /录一次，也可以再来一次/);
   assert.match(recorder, /state !== "idle" \|\| hasSubmitted/);
   assert.match(recorder, /无法直接录音？上传已有音频/);
 
-  assert.match(uploader, />手写输出</);
+  assert.match(uploader, />书面输出 · Produzione scritta</);
   assert.match(uploader, /拿出纸和笔，写下今天学到的意大利语，再拍照上传吧！/);
   assert.doesNotMatch(uploader, /照片作业/);
   assert.doesNotMatch(uploader, /准备手写作业照片/);
@@ -153,14 +153,14 @@ test("unified assignment route is idempotent and cleans partial uploads before r
   assert.match(route, /body\.action === "prepare"/);
   assert.match(route, /createSignedUploadUrl\(path\)/);
   assert.match(route, /body\.action === "cleanup"/);
-  assert.match(route, /complete_student_assignment/);
+  assert.match(route, /save_student_assignment/);
   assert.match(route, /cleanupUploadPlan/);
   assert.match(route, /verifyUploadedPlan/);
-  assert.match(route, /recording_assignment_required && !hasAudio/);
-  assert.match(route, /photo_assignment_required && photos\.length < 1/);
+  assert.match(route, /recording_assignment_required && recordings\.length \+ retainedRecordings\.length === 0/);
+  assert.match(route, /written === "either"/);
   assert.doesNotMatch(route, /本课不需要录音/);
   assert.doesNotMatch(route, /本课不需要照片作业/);
-  assert.match(route, /dispatchStudentRecordingTranscode\(completed\.audio_submission_id\)/);
+  assert.match(route, /completed\.new_recording_ids\.map/);
 });
 
 test("new optional courses do not inherit legacy progress eligibility", async () => {

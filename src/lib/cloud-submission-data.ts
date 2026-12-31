@@ -88,6 +88,9 @@ export async function getOwnCloudSubmissions(userId: string, campId: string) {
       .select(selection)
       .eq("user_id", userId)
       .eq("camp_id", campId)
+      .is("assignment_submission_id", null)
+      .eq("is_active", true)
+      .is("deleted_at", null)
       .order("created_at", { ascending: false }),
     getTargetDurations(campId),
   ]);
@@ -113,6 +116,9 @@ export async function getPublicCampSubmissions(
     .select(selection)
     .eq("camp_id", campId)
     .eq("visibility", "public")
+    .is("assignment_submission_id", null)
+    .eq("is_active", true)
+    .is("deleted_at", null)
     .neq("user_id", currentUserId)
     .order("created_at", { ascending: false });
 
@@ -140,6 +146,9 @@ export async function getCampCircleSubmissions(campId: string, currentUserId: st
     .from("student_submissions")
     .select(selection)
     .eq("camp_id", campId)
+    .is("assignment_submission_id", null)
+    .eq("is_active", true)
+    .is("deleted_at", null)
     .or(`visibility.eq.public,user_id.eq.${currentUserId}`)
     .order("created_at", { ascending: false })
     .order("id", { ascending: false });
@@ -222,6 +231,9 @@ export async function getAdminCloudSubmissions(filters?: { userId?: string; camp
   let query = supabase
     .from("student_submissions")
     .select(selection)
+    .is("assignment_submission_id", null)
+    .eq("is_active", true)
+    .is("deleted_at", null)
     .order("created_at", { ascending: false });
   if (filters?.userId) query = query.eq("user_id", filters.userId);
   if (filters?.campId) query = query.eq("camp_id", filters.campId);

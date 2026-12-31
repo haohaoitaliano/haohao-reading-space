@@ -28,24 +28,35 @@ import { dispatchStudentRecordingTranscode } from "@/lib/student-transcode-dispa
 type RouteProps = { params: Promise<{ id: string }> };
 type UploadFileInfo = { fileName?: string; mimeType?: string; size?: number };
 type RecordingInfo = UploadFileInfo & { source?: string; durationSeconds?: number };
+type NewRecordingInfo = RecordingInfo & { id?: string };
 type PhotoInfo = UploadFileInfo & { id?: string };
+type RetainedInfo = { id?: string; position?: number };
 type RequestBody = {
   action?: string;
   assignmentId?: string;
-  audio?: RecordingInfo | null;
+  editToken?: string;
+  editing?: boolean;
+  text?: string;
+  recordings?: NewRecordingInfo[];
+  retainedRecordings?: RetainedInfo[];
   photos?: PhotoInfo[];
+  retainedPhotos?: RetainedInfo[];
 };
 type UploadTicket = { bucket: string; path: string; token: string; mimeType: string };
 type AssignmentContext = {
   auth: NonNullable<Awaited<ReturnType<typeof getAuthContext>>>;
   course: { id: string; camp_id: string; day_number: number; max_duration_seconds?: number };
-  requirements: { recording_assignment_required: boolean; photo_assignment_required: boolean };
+  requirements: { recording_assignment_required: boolean; photo_assignment_required: boolean; written_requirement: "photo" | "text" | "either" | "none" | null; no_checkin_required: boolean };
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
 };
 type UploadPlan = {
   assignmentId: string;
-  audioMetadata: Record<string, string | number> | null;
-  audioPath: string;
+  editToken: string;
+  editing: boolean;
+  text: string;
+  audioMetadata: Array<Record<string, string | number>>;
+  retainedRecordings: Array<{ id: string; position: number }>;
+  retainedPhotos: Array<{ id: string; position: number }>;
   photoMetadata: Array<Record<string, string | number>>;
 };
 
@@ -79,9 +90,9 @@ async function getAssignmentContext(courseId: string): Promise<AssignmentContext
   }
   const { data: requirements } = await supabase
     .from("course_contents")
-    .select("recording_assignment_required, photo_assignment_required")
+    .select("recording_assignment_required, photo_assignment_required, written_requirement, no_checkin_required")
     .eq("course_id", course.id)
-    .maybeSingle<{ recording_assignment_required: boolean; photo_assignment_required: boolean }>();
+    .maybeSingle<AssignmentContext["requirements"]>();
   if (!requirements) return failure("无法读取本课作业要求。", 503);
   return { auth, course, requirements, supabase };
 }
@@ -89,32 +100,54 @@ async function getAssignmentContext(courseId: string): Promise<AssignmentContext
 async function findExistingAssignment(context: AssignmentContext, assignmentId: string) {
   return context.supabase
     .from("student_assignment_submissions")
-    .select("id, camp_id, course_id, version")
+    .select("id, camp_id, course_id, version, last_edit_token, deleted_at")
     .eq("id", assignmentId)
     .eq("user_id", context.auth.profile.id)
-    .maybeSingle<{ id: string; camp_id: string; course_id: string; version: number }>();
+    .maybeSingle<{ id: string; camp_id: string; course_id: string; version: number; last_edit_token: string | null; deleted_at: string | null }>();
+}
+
+function validateRetained(items: RetainedInfo[], max: number) {
+  if (items.length > max) return null;
+  const ids = items.map((item) => String(item.id ?? ""));
+  if (new Set(ids).size !== ids.length || ids.some((id) => !uuidPattern.test(id))) return null;
+  return ids.map((id, index) => ({ id, position: index + 1 }));
 }
 
 function buildUploadPlan(context: AssignmentContext, body: RequestBody): UploadPlan | NextResponse {
   const assignmentId = String(body.assignmentId ?? "");
   if (!uuidPattern.test(assignmentId)) return failure("提交标识无效，请刷新页面后重试。", 400);
-
-  const hasAudio = Boolean(body.audio);
-  if (context.requirements.recording_assignment_required && !hasAudio) return failure("缺少必交录音，请先完成录音。", 400);
+  const editToken = String(body.editToken ?? "");
+  if (!uuidPattern.test(editToken)) return failure("编辑标识无效，请刷新页面后重试。", 400);
+  const editing = body.editing === true;
+  const text = String(body.text ?? "").trim();
+  if (text.length > 10000) return failure("文字作业最多 10000 个字符。", 400);
+  const recordings = Array.isArray(body.recordings) ? body.recordings : [];
+  const retainedRecordings = validateRetained(Array.isArray(body.retainedRecordings) ? body.retainedRecordings : [], 3);
+  const retainedPhotos = validateRetained(Array.isArray(body.retainedPhotos) ? body.retainedPhotos : [], 3);
+  if (!retainedRecordings || !retainedPhotos) return failure("保留的作业材料无效。", 400);
+  if (!editing && (retainedRecordings.length || retainedPhotos.length)) return failure("新作业不能引用已有材料。", 400);
+  if (recordings.length + retainedRecordings.length > 3) return failure("最多录制3段，每段不超过5分钟。", 400);
   const photos = Array.isArray(body.photos) ? body.photos : [];
-  if (context.requirements.photo_assignment_required && photos.length < 1) return failure("缺少必交照片，请先选择 1 至 3 张照片。", 400);
-  if (photos.length > STUDENT_PHOTO_MAX_COUNT) return failure("每次最多选择 3 张照片。", 400);
-  if (!hasAudio && photos.length === 0) return failure("请至少选择录音或照片后再提交；本课没有必交内容时也可以直接跳过。", 400);
+  if (photos.length + retainedPhotos.length > STUDENT_PHOTO_MAX_COUNT) return failure("每次最多选择 3 张照片。", 400);
+  if (!context.requirements.no_checkin_required) {
+    if (context.requirements.recording_assignment_required && recordings.length + retainedRecordings.length === 0) return failure("缺少必交录音，请先完成录音。", 400);
+    const written = context.requirements.written_requirement ?? (context.requirements.photo_assignment_required ? "photo" : "none");
+    if (written === "photo" && context.requirements.photo_assignment_required && photos.length + retainedPhotos.length === 0) return failure("缺少必交照片，请先选择 1 至 3 张照片。", 400);
+    if (written === "text" && !text) return failure("缺少必交打字内容。", 400);
+    if (written === "either" && context.requirements.photo_assignment_required && photos.length + retainedPhotos.length === 0 && !text) return failure("请拍照或打字完成书面输出。", 400);
+  }
+  if (recordings.length + retainedRecordings.length === 0 && photos.length + retainedPhotos.length === 0 && !text) return failure("请先准备录音、照片或文字。", 400);
   const photoIds = photos.map((photo) => String(photo.id ?? ""));
   if (new Set(photoIds).size !== photoIds.length || photoIds.some((id) => !uuidPattern.test(id))) {
     return failure("照片提交标识无效，请重新选择照片。", 400);
   }
 
-  let audioMetadata: Record<string, string | number> | null = null;
-  let audioPath = "";
-  if (body.audio) {
-    const audio = fileInfo(body.audio);
-    const source = body.audio.source;
+  const audioIds = recordings.map((recording) => String(recording.id ?? ""));
+  if (new Set(audioIds).size !== audioIds.length || audioIds.some((id) => !uuidPattern.test(id))) return failure("录音标识无效，请重新录制。", 400);
+  const audioMetadata: Array<Record<string, string | number>> = [];
+  for (const [index, recording] of recordings.entries()) {
+    const audio = fileInfo(recording);
+    const source = recording.source;
     if (source !== "browser_recording" && source !== "manual_upload") {
       return failure("无法确认录音来源，请重新录制或选择。", 400);
     }
@@ -122,27 +155,28 @@ function buildUploadPlan(context: AssignmentContext, body: RequestBody): UploadP
       ? validateManualStudentRecordingFile(audio)
       : validateStudentRecordingFile(audio);
     if (validationError) return failure(validationError, 400);
-    const duration = Number(body.audio.durationSeconds);
+    const duration = Number(recording.durationSeconds);
     if (!Number.isFinite(duration) || duration < 0 || duration > STUDENT_RECORDING_MAX_SECONDS) {
       return failure(`录音时长无效或超过 ${STUDENT_RECORDING_MAX_SECONDS} 秒。`, 400);
     }
     const extension = getStudentRecordingExtension(audio.name, audio.type);
     const mimeType = normalizeStudentRecordingMimeType(audio.type)
       || (extension === "mp3" ? "audio/mpeg" : "audio/mp4");
-    audioPath = buildStudentRecordingPath(
+    const audioPath = buildStudentRecordingPath(
       context.course.camp_id,
       context.auth.profile.id,
-      assignmentId,
+      audioIds[index],
       extension,
     );
-    audioMetadata = {
-      id: assignmentId,
+    audioMetadata.push({
+      id: audioIds[index],
       storage_path: audioPath,
       file_name: audio.name.slice(0, 255),
       mime_type: mimeType,
       size_bytes: audio.size,
       duration_seconds: duration,
-    };
+      position: retainedRecordings.length + index + 1,
+    });
   }
 
   const photoMetadata: Array<Record<string, string | number>> = [];
@@ -165,14 +199,14 @@ function buildUploadPlan(context: AssignmentContext, body: RequestBody): UploadP
       file_name: photo.name.slice(0, 255),
       mime_type: mimeType,
       size_bytes: photo.size,
-      position: index + 1,
+      position: retainedPhotos.length + index + 1,
     });
   }
-  return { assignmentId, audioMetadata, audioPath, photoMetadata };
+  return { assignmentId, editToken, editing, text, audioMetadata, retainedRecordings, retainedPhotos, photoMetadata };
 }
 
 async function cleanupUploadPlan(context: AssignmentContext, plan: UploadPlan) {
-  const audioPaths = plan.audioPath ? [plan.audioPath] : [];
+  const audioPaths = plan.audioMetadata.map((audio) => String(audio.storage_path));
   const photoPaths = plan.photoMetadata.map((photo) => String(photo.storage_path));
   const results = await Promise.all([
     audioPaths.length
@@ -197,12 +231,11 @@ async function createUploadTicket(
 }
 
 async function verifyUploadedPlan(context: AssignmentContext, plan: UploadPlan) {
-  if (plan.audioMetadata) {
-    const verification = await verifyStorageObject(context.supabase, STUDENT_RECORDING_BUCKET, plan.audioPath, {
-      size: Number(plan.audioMetadata.size_bytes),
-      mimeType: String(plan.audioMetadata.mime_type),
+  for (const [index, audio] of plan.audioMetadata.entries()) {
+    const verification = await verifyStorageObject(context.supabase, STUDENT_RECORDING_BUCKET, String(audio.storage_path), {
+      size: Number(audio.size_bytes), mimeType: String(audio.mime_type),
     });
-    if (!verification.object) return verification.error || "录音上传未完成，请直接重试。";
+    if (!verification.object) return `第 ${index + 1} 段录音：${verification.error || "上传未完成，请直接重试。"}`;
   }
   for (const [index, photo] of plan.photoMetadata.entries()) {
     const mimeType = String(photo.mime_type) as StudentPhotoMimeType;
@@ -246,16 +279,15 @@ export async function POST(request: NextRequest, { params }: RouteProps) {
   const { data: existing, error: existingError } = await findExistingAssignment(context, plan.assignmentId);
   if (existingError) return failure("暂时无法检查作业状态，请稍后重试。", 503);
   if (existing) {
-    if (existing.camp_id !== context.course.camp_id || existing.course_id !== context.course.id) {
+    if (existing.camp_id !== context.course.camp_id || existing.course_id !== context.course.id || existing.deleted_at) {
       return failure("本次提交标识已被其他课程使用，请刷新页面后重试。", 409);
     }
-    return NextResponse.json({
-      success: true,
-      completed: true,
-      assignmentId: existing.id,
-      version: existing.version,
-      retryRecovered: true,
-    });
+    if (plan.editing && existing.last_edit_token === plan.editToken) {
+      return NextResponse.json({ success: true, completed: true, assignmentId: existing.id, version: existing.version, retryRecovered: true });
+    }
+    if (!plan.editing) return NextResponse.json({ success: true, completed: true, assignmentId: existing.id, version: existing.version, retryRecovered: true });
+  } else if (plan.editing) {
+    return failure("原作业不存在或无权编辑。", 404);
   }
 
   if (body.action === "cleanup") {
@@ -271,16 +303,11 @@ export async function POST(request: NextRequest, { params }: RouteProps) {
     if (!cleaned) {
       return failure("无法清理上次未完成的上传，请稍后直接重试。", 503);
     }
-    const audioTicket = plan.audioMetadata
-      ? await createUploadTicket(
-        context,
-        STUDENT_RECORDING_BUCKET,
-        plan.audioPath,
-        String(plan.audioMetadata.mime_type),
-      )
-      : null;
-    if (plan.audioMetadata && !audioTicket) {
-      return failure("无法创建录音上传授权，请确认 RLS migration 已执行。", 500);
+    const audioTickets: UploadTicket[] = [];
+    for (const audio of plan.audioMetadata) {
+      const ticket = await createUploadTicket(context, STUDENT_RECORDING_BUCKET, String(audio.storage_path), String(audio.mime_type));
+      if (!ticket) return failure("无法创建录音上传授权，请稍后重试。", 500);
+      audioTickets.push(ticket);
     }
     const photoTickets: UploadTicket[] = [];
     for (const photo of plan.photoMetadata) {
@@ -293,7 +320,7 @@ export async function POST(request: NextRequest, { params }: RouteProps) {
       if (!ticket) return failure("无法创建照片上传授权，请直接重试。", 500);
       photoTickets.push(ticket);
     }
-    return NextResponse.json({ success: true, completed: false, audio: audioTicket, photos: photoTickets });
+    return NextResponse.json({ success: true, completed: false, recordings: audioTickets, photos: photoTickets });
   }
 
   if (body.action !== "complete") return failure("作业上传步骤无效，请直接重试。", 400);
@@ -303,27 +330,27 @@ export async function POST(request: NextRequest, { params }: RouteProps) {
     return failure(`${verificationError}；本次临时文件已清理，可以直接重试。`, 400);
   }
 
-  const { data: completed, error: completionError } = await context.supabase.rpc("complete_student_assignment", {
+  const { data: completed, error: completionError } = await context.supabase.rpc("save_student_assignment", {
     target_assignment_id: plan.assignmentId,
     target_camp_id: context.course.camp_id,
     target_course_id: context.course.id,
-    audio_metadata: plan.audioMetadata,
+    target_edit_token: plan.editToken,
+    target_text: plan.text,
+    recordings_metadata: plan.audioMetadata,
     photos_metadata: plan.photoMetadata,
+    retained_recordings: plan.retainedRecordings,
+    retained_photos: plan.retainedPhotos,
+    editing: plan.editing,
   }).single<{
     assignment_id: string;
     assignment_version: number;
-    audio_submission_id: string | null;
-    audio_version: number | null;
-    photo_submission_id: string | null;
-    audio_transcode_status: string | null;
+    new_recording_ids: string[];
   }>();
   if (completionError || !completed) {
     await cleanupUploadPlan(context, plan);
     return failure("文件已上传，但作业记录保存失败；本次临时文件已清理，请直接重试。", 500);
   }
-  if (completed.audio_submission_id && completed.audio_transcode_status === "pending") {
-    await dispatchStudentRecordingTranscode(completed.audio_submission_id);
-  }
+  await Promise.all(completed.new_recording_ids.map((id) => dispatchStudentRecordingTranscode(id)));
   revalidateAssignmentViews(context.course);
   return NextResponse.json({
     success: true,
